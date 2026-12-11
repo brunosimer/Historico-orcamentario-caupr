@@ -1,4 +1,5 @@
 import { mountTranspositionUI } from './transposition-ui.js?v=2';
+import { scopeCenter, scopeLabels } from './expense-scope.js?v=1';
 import { readPdf } from './pdf-import.js';
 import { budgetPercent, executionMatches, simulateTransfer, simulateSupplement, defaultCenterOwner } from './archive-math.js?v=fechamento-2026-r3';
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
@@ -181,18 +182,7 @@ function deleteSnapshot(date){
 function rowsFromSnapshot(snap){
   if (!snap || !snap.centros) return [];
   return Object.keys(snap.centros).map(function(centro){
-    var s = snap.centros[centro].subtotal;
-    var orcado = s.Orc_Desbloq + s.Empenhado;
-    return {
-      centro: centro,
-      orcado: orcado,
-      empenho: s.Empenhado,
-      liquidacao: s.Liquidado,
-      pagamento: s.Pago,
-      saldoOrc: s.Orc_Desbloq,
-      saldoLiq: s.Empenhado - s.Liquidado,
-      saldoPagar: s.Liquidado - s.Pago
-    };
+    return {centro,...fromSubtotal(snap.centros[centro].subtotal)};
   });
 }
 
@@ -281,8 +271,7 @@ function initDataAndViews(isCurrent){
         renderSnapshotChips(dates);
         setupDateSlider(dates, snaps);
         lastCurrentSnap = dates.length ? snapshotsByDate[dates[dates.length-1]] : null;
-        renderCurrent(lastCurrentSnap);
-        renderCategorySummary(lastCurrentSnap);
+        refreshFilteredViews();
         refreshSimulationInputs();
       });
     });
@@ -305,10 +294,13 @@ var balanceOrder = document.getElementById('balanceOrder');
 var balanceScope = document.getElementById('balanceScope');
 function categoryNames(){return Array.from(new Set(catState.list.concat(Object.values(catState.map)))).sort(function(a,b){return a.localeCompare(b,'pt-BR');});}
 const ownerFilter=document.getElementById('ownerFilter');
+const expenseScope=document.getElementById('expenseScope');
+const expenseScopeHelp=document.getElementById('expenseScopeHelp');
+expenseScope.addEventListener('change',refreshFilteredViews);
 ownerFilter.addEventListener('change',refreshFilteredViews);
 const executionStage=document.getElementById('executionStage'),executionMin=document.getElementById('executionMin'),executionMax=document.getElementById('executionMax');
 [executionStage,executionMin,executionMax].forEach(el=>el.addEventListener('input',refreshFilteredViews));
-document.getElementById('filterClear').addEventListener('click',function(){selectedCategories=categoryNames();filterBusca.value='';balanceOrder.value='desc';balanceScope.value='all';ownerFilter.value='';executionStage.value='pagamento';executionMin.value=executionMax.value='';renderCatMultiList();refreshFilteredViews();});
+document.getElementById('filterClear').addEventListener('click',function(){selectedCategories=categoryNames();filterBusca.value='';balanceOrder.value='desc';balanceScope.value='all';ownerFilter.value='';expenseScope.value='all';executionStage.value='pagamento';executionMin.value=executionMax.value='';renderCatMultiList();refreshFilteredViews();});
 filterBusca.addEventListener('input',refreshFilteredViews);
 balanceOrder.addEventListener('change',refreshFilteredViews);balanceScope.addEventListener('change',refreshFilteredViews);
 document.getElementById('catMultiAll').addEventListener('click',function(){selectedCategories=categoryNames();renderCatMultiList();refreshFilteredViews();});
@@ -324,7 +316,19 @@ function renderCatMultiList(){
 function updateCatMultiBtnLabel(){document.getElementById('categorySelectionStatus').textContent=(selectedCategories || categoryNames()).length+' de '+categoryNames().length+' categorias ligadas';}
 function passesBalance(r){return balanceScope.value==='all'||(balanceScope.value==='positive'&&r.saldoOrc>0.005)||(balanceScope.value==='negative'&&r.saldoOrc< -0.005)||(balanceScope.value==='zero'&&Math.abs(r.saldoOrc)<=0.005);}
 function compareBudgetRows(a,b){return (balanceOrder.value==='name'?0:(balanceOrder.value==='asc'?a.saldoOrc-b.saldoOrc:b.saldoOrc-a.saldoOrc)) || a.centro.localeCompare(b.centro,'pt-BR');}
-function visibleRows(snap){return rowsFromSnapshot(snap).filter(function(r){return passesFilter(r.centro)&&passesBalance(r)&&executionMatches(r,executionStage.value,executionMin.value,executionMax.value);}).sort(compareBudgetRows);}
+function visibleSelection(snap){
+  const rows=[],mode=expenseScope.value;
+  let incomplete=0;
+  for(const [centro,block] of Object.entries(snap.centros||{})){
+    if(!passesFilter(centro))continue;
+    const result=scopeCenter(block,mode);
+    if(result.status==='incomplete')incomplete++;
+    if(result.status!=='ok')continue;
+    const row={centro,...fromSubtotal(result.block.subtotal)};
+    if(passesBalance(row)&&executionMatches(row,executionStage.value,executionMin.value,executionMax.value))rows.push(row);
+  }
+  return {rows:rows.sort(compareBudgetRows),incomplete};
+}
 
 function passesFilter(centro){
   if(ownerFilter.value==='__no_owner' && ownerFor(centro))return false;
@@ -338,10 +342,16 @@ function passesFilter(centro){
   return true;
 }
 function refreshFilteredViews(){
+  const mode=expenseScope.value;
+  expenseScopeHelp.hidden=mode==='all';
+  expenseScopeHelp.textContent=mode==='all'?'':mode==='no-payroll'
+    ?'Exclui salários, encargos, benefícios, rescisões, estágio e menor aprendiz. Diárias de funcionários continuam na seleção.'
+    :'O Pack Viagem reúne diárias, passagens, locomoção e auxílio embarque/desembarque. O orçado global não muda.';
   const invalid=executionMin.validity.badInput || executionMax.validity.badInput ||
     (executionMin.value !== '' && executionMax.value !== '' && Number(executionMin.value)>Number(executionMax.value));
   document.getElementById('executionNote').textContent=invalid?'Informe uma faixa válida: o mínimo não pode ser maior que o máximo.':'';
-  if (lastCurrentSnap){ renderCurrent(lastCurrentSnap); renderCategorySummary(lastCurrentSnap); }
+  const selection=lastCurrentSnap?visibleSelection(lastCurrentSnap):{rows:[],incomplete:0};
+  renderCurrent(lastCurrentSnap,selection); renderCategorySummary(lastCurrentSnap,selection.rows);
 }
 
 // ---------- categorias (tabela + cores) ----------
@@ -453,20 +463,22 @@ function ownerFor(center){
   const key=centerKey(center);
   return owners && Object.hasOwn(owners,key) ? owners[key] : defaultCenterOwner(center);
 }
-function renderCurrent(snap){
+function renderCurrent(snap,{rows,incomplete}){
   const all=rowsFromSnapshot(snap);
   if(ownerFilter){
     const names=[...new Set(all.map(row=>ownerFor(row.centro)).filter(Boolean))].sort((x,y)=>x.localeCompare(y,'pt-BR'));
     refillSelect(ownerFilter,['__no_owner',...names],name=>name==='__no_owner'?'Não informado':name,'Todos');
   }
   if (!all.length){ currentCard.innerHTML='<p class="muted">Nenhum retrato salvo ainda.</p>'; return; }
-  const rows=visibleRows(snap), global=totalBudget(all), selected=totalBudget(rows);
+  const global=totalBudget(all), selected=totalBudget(rows);
   let html='<p class="source-note">Posição de '+fmtDate(snap.date)+' · '+rows.length+' de '+all.length+' centros exibidos'+(snap.origem?.arquivo?' · '+escHtml(snap.origem.arquivo):'')+'</p>';
   if(!snap.origem||snap.origem.coluna!=='na_data'||snap.origem.parserVersion<3) html+='<p class="import-warning">Retrato de versão anterior; confira na fonte a coluna Na Data.</p>';
+  if(expenseScope.value!=='all')html+='<p class="source-note">Recorte de despesas: '+scopeLabels[expenseScope.value]+'.</p>';
+  if(incomplete)html+='<p class="import-warning">'+incomplete+' centro(s) sem detalhe contábil conciliado ficaram fora deste recorte. Os totais filtrados são parciais.</p>';
   html+='<div class="summary-metrics">'+metricCard('Orçado global',global.orcado,global.orcado,'Soma de todos os centros no retrato, sem filtros.','do global')+
-    metricCard('Orçado da seleção',selected.orcado,global.orcado,'Orçado da seleção dividido pelo orçado global da mesma data.','do global')+
-    metricCard('Pago na seleção',selected.pagamento,selected.orcado,metricHelp.pagamento,'da seleção')+
-    metricCard('Saldo na seleção',selected.saldoOrc,selected.orcado,metricHelp.saldoOrc,'da seleção')+'</div>';
+    metricCard('Orçado da seleção',incomplete&&!rows.length?null:selected.orcado,global.orcado,'Orçado da seleção dividido pelo orçado global da mesma data.','do global')+
+    metricCard('Pago na seleção',incomplete&&!rows.length?null:selected.pagamento,selected.orcado,metricHelp.pagamento,'da seleção')+
+    metricCard('Saldo na seleção',incomplete&&!rows.length?null:selected.saldoOrc,selected.orcado,metricHelp.saldoOrc,'da seleção')+'</div>';
   if (!rows.length){currentCard.innerHTML=html+'<p class="muted">Nenhum centro atende aos filtros.</p>';return;}
   html+='<div class="cc-geral"><h3>Visão geral da seleção</h3>'+rowMetrics(selected,global.orcado,'do global')+'</div><div class="cc-grid">'+
     rows.map((row,i)=>{
@@ -481,11 +493,11 @@ function renderCurrent(snap){
 }
 // ---------- resumo por categoria ----------
 var categorySummaryCard = document.getElementById('categorySummaryCard');
-function renderCategorySummary(snap){
+function renderCategorySummary(snap,rows){
   const all=rowsFromSnapshot(snap);
   if (!all.length){categorySummaryCard.innerHTML='<p class="muted">Nenhum retrato salvo ainda.</p>';return;}
   const byCat=new Map(), global=totalBudget(all);
-  for(const row of visibleRows(snap)){
+  for(const row of rows){
     const key=catState.map[row.centro]||'Sem categoria';
     if(!byCat.has(key)) byCat.set(key,[]);
     byCat.get(key).push(row);
@@ -802,10 +814,11 @@ function openDetalheCentro(centro,date){
   detalheCentroTitulo.textContent=centro;
   detalheCentroData.textContent='Referente a '+fmtDate(date);
   const snap=snapshotsByDate[date];
-  const bloco=snap?.centros?.[centro];
+  const result=scopeCenter(snap?.centros?.[centro],expenseScope.value);
+  const bloco=result.block;
   renderCenterOwner(centro);
   if(!bloco){detalheCentroCard.innerHTML='<p class="muted">Não há detalhamento por conta para essa data.</p>';return;}
-  renderDetalheCentro(bloco,totalBudget(rowsFromSnapshot(snap)).orcado);
+  renderDetalheCentro(bloco,totalBudget(rowsFromSnapshot(snap)).orcado,expenseScope.value);
 }
 detalheVoltarBtn.addEventListener('click',()=>showView(viewAntesDoDetalhe));
 function fromSubtotal(v){
@@ -837,9 +850,9 @@ function renderCenterOwner(centro){
     finally{save.disabled=false;}
   });
 }
-function renderDetalheCentro(bloco,global){
+function renderDetalheCentro(bloco,global,mode){
   const subtotal=fromSubtotal(bloco.subtotal);
-  let html=rowMetrics(subtotal,global,'do global');
+  let html=(mode==='all'?'':'<p class="source-note">Recorte: '+scopeLabels[mode]+' · as participações por conta usam a dotação do centro neste recorte.</p>')+rowMetrics(subtotal,global,'do global');
   html+='<h3 class="account-heading">Contas contábeis</h3><p class="source-note">O orçado de cada conta é comparado com o orçado do centro. As etapas e os saldos são comparados com o orçado da própria conta.</p>';
   for(const conta of Object.keys(bloco.contas||{}).sort((a,b)=>nomeExibicaoConta(a).localeCompare(nomeExibicaoConta(b),'pt-BR'))){
     html+='<article class="conta-row"><div class="conta-row-head"><strong class="conta-nome" title="'+escHtml(conta)+'">'+escHtml(nomeExibicaoConta(conta))+'</strong>'+
@@ -856,7 +869,7 @@ function renderDetalheCentro(bloco,global){
       const next={...apelidosState,map:{...apelidosState.map}};
       if(novo.trim())next.map[conta]=novo.trim();else delete next.map[conta];
       const revision=authRevision;
-      try{await saveApelidosDoc(next);if(revision===authRevision){apelidosState=next;renderDetalheCentro(bloco,global);}}
+      try{await saveApelidosDoc(next);if(revision===authRevision){apelidosState=next;renderDetalheCentro(bloco,global,mode);}}
       catch{window.alert('Não foi possível salvar o apelido.');}
     });
   });
@@ -1006,7 +1019,7 @@ simForm.addEventListener('submit',event=>{
 window.addEventListener('budget-session-reset',()=>{
   transpositionUI.reset();
   lastCurrentSnap=null;snapshotsByDate={};availableDates=[];
-  formBases.clear();formValues.clear();simForm.reset();ownerFilter.value='';
+  simForm.reset();ownerFilter.value='';expenseScope.value='all';expenseScopeHelp.hidden=true;expenseScopeHelp.textContent='';
   currentCard.replaceChildren();categorySummaryCard.replaceChildren();detalheCentroCard.replaceChildren();
   document.getElementById('centerOwner').replaceChildren();
   refreshSimulationInputs();

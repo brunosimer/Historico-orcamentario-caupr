@@ -26,7 +26,7 @@ function renderer(){
  const detail={innerHTML:'',querySelectorAll:()=>[]};
  const ctx=vm.createContext({document:{getElementById:id=>nodes[id]},
   rowsFromSnapshot:s=>s.rows,visibleRows:s=>s.rows,selectedCategories:['Categoria'],categoryNames:()=>['Categoria'],filterBusca:{value:''},balanceOrder:{value:'name'},catState:{map:{Centro:'Categoria'},colors:{}},
-  ownerFilter:null,budgetPercent,defaultCenterOwner,escHtml:String,safeHexColor:(value,fallback)=>fallback,currentRole:'viewer',nomeExibicaoConta:String,detalheCentroCard:detail,
+  ownerFilter:null,expenseScope:{value:'all'},budgetPercent,defaultCenterOwner,escHtml:String,safeHexColor:(value,fallback)=>fallback,currentRole:'viewer',nomeExibicaoConta:String,detalheCentroCard:detail,
   lastCurrentSnap:current,availableDates:[previous.date,current.date],snapshotsByDate:{[previous.date]:previous,[current.date]:current},passesFilter:()=>true
  });
  vm.runInContext(utilities,ctx);
@@ -38,8 +38,8 @@ function renderer(){
 }
 
 test('Cards, category summary, and account detail display currencies once',()=>{
- const {ctx,nodes,current,detail}=renderer();ctx.renderCurrent(current);ctx.renderCategorySummary(current);
- ctx.renderDetalheCentro({subtotal:{Orc_Desbloq:4765.44,Empenhado:5234.56,Liquidado:3000,Pago:1999},contas:{Conta:{Orc_Desbloq:4765.44,Empenhado:5234.56,Liquidado:3000,Pago:1999}}},current.rows[0].orcado);
+ const {ctx,nodes,current,detail}=renderer();ctx.renderCurrent(current,{rows:current.rows,incomplete:0});ctx.renderCategorySummary(current,current.rows);
+ ctx.renderDetalheCentro({subtotal:{Orc_Desbloq:4765.44,Empenhado:5234.56,Liquidado:3000,Pago:1999},contas:{Conta:{Orc_Desbloq:4765.44,Empenhado:5234.56,Liquidado:3000,Pago:1999}}},current.rows[0].orcado,'all');
  for(const [name,node]of [['cards',nodes.currentCard],['summary',nodes.categorySummaryCard],['detail',detail]]){
   assert.ok(node.innerHTML.includes('R$ 5.234,56'),name+' must show currency and grouping');assert.ok(!/R\$\s*R\$/.test(node.innerHTML),name+' must not duplicate BRL');assert.ok(!/R\$\s*[\d.,]+%/.test(node.innerHTML),name+' must not label a percentage as currency');
  }

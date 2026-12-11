@@ -61,6 +61,17 @@
           <div class="filter-fields">
             <label>Buscar centro de custo<input type="text" id="filterBusca" placeholder="Nome ou código…" /></label>
             <label>Responsável<select id="ownerFilter"><option value="">Todos</option></select></label>
+            <label>Despesas<select id="expenseScope" aria-describedby="expenseScopeHelp">
+              <option value="all">Todas as despesas</option>
+              <option value="no-payroll">Sem folha</option>
+              <optgroup label="Pack Viagem">
+                <option value="travel">Pack Viagem completo</option>
+                <option value="perDiem">Só diárias</option>
+                <option value="tickets">Só passagens</option>
+                <option value="mobility">Só locomoção</option>
+                <option value="boarding">Só auxílio embarque/desembarque</option>
+              </optgroup>
+            </select></label>
             <label>Ordenar pelo saldo do orçamento<select id="balanceOrder"><option value="desc">Maior para menor</option><option value="asc">Menor para maior</option><option value="name">Nome do centro</option></select></label>
             <label>Saldos exibidos<select id="balanceScope"><option value="all">Todos os saldos</option><option value="positive">Saldo disponível (positivo)</option><option value="zero">Saldo zerado</option><option value="negative">Saldo negativo</option></select></label>
             <label>Execução por<select id="executionStage"><option value="pagamento">Pago ÷ orçado</option><option value="liquidacao">Liquidado ÷ orçado</option><option value="empenho">Empenhado ÷ orçado</option></select></label>
@@ -68,6 +79,7 @@
             <label>% de execução até<input id="executionMax" type="number" step="any" placeholder="40" /></label>
             <button class="btn" id="filterClear">Limpar filtros</button>
           </div>
+          <p id="expenseScopeHelp" class="muted" hidden></p>
           <p id="executionNote" class="muted" role="status"></p>
         </div>
         <div class="card" id="dateSliderCard">
@@ -215,6 +227,6 @@
   <div id="budgetTooltip" class="info-tip" aria-hidden="true" hidden></div>
 
   <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
-  <script type="module" src="app.js?v=fechamento-2026-r7"></script>
+  <script type="module" src="app.js?v=fechamento-2026-r8"></script>
 </body>
 </html>
