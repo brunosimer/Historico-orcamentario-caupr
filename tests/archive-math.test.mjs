@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {budgetPercent,executionMatches,guidelines2026,evaluateGuideline,simulateTransfer} from '../public/archive-math.js';
+import {budgetPercent,executionMatches,guidelines2026,evaluateGuideline,simulateTransfer,defaultCenterOwner,simulateSupplement} from '../public/archive-math.js';
 
 test('Budget shares distinguish a missing or zero base from a real zero numerator',()=>{
   assert.equal(budgetPercent(250,1000),25);
@@ -36,4 +36,16 @@ test('Simulated transfer conserves global appropriations and commitment, rejects
   assert.throws(()=>simulateTransfer(a,b,13),/saldo desbloqueado/);
   assert.throws(()=>simulateTransfer(a,a,1),/contas diferentes/);
   assert.throws(()=>simulateTransfer(a,b,0),/maior que zero/);
+});
+
+test('GEFIS é padrão das atividades de fiscalização e não de projetos homônimos',()=>{
+  for(const center of ['12 - ATIVIDADES GERÊNCIA DE FISCALIZAÇÃO (SEDE)','14 - ATIVIDADES GERÊNCIA DE FISCALIZAÇÃO - CASCAVEL','4.02.05.1.03 - Fiscalização Londrina','18 - ATIVIDADES GERÊNCIA DE FISCALIZAÇÃO - CSC DA FISCALIZAÇÃO'])assert.equal(defaultCenterOwner(center),'GEFIS');
+  for(const center of ['67 - PROJETO ESTRATÉGICO DE FISCALIZAÇÃO','4.02.05.2.11 - Projeto','2 - Administrativo',''])assert.equal(defaultCenterOwner(center),'');
+});
+test('Reforço de dotação altera apenas saldo e dotação simulados, nunca empenho',()=>{
+  const target=Object.freeze({id:'t',orcado:200,empenho:150,saldo:50});
+  assert.deepEqual(simulateSupplement(target,49.99,1000),{amount:49.99,target:{id:'t',orcado:249.99,empenho:150,saldo:99.99},global:1049.99});
+  assert.equal(target.saldo,50);
+  assert.throws(()=>simulateSupplement(target,10,undefined),/insuficientes/);
+  assert.throws(()=>simulateSupplement(target,0,1000),/maior que zero/);
 });

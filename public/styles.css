@@ -193,3 +193,5 @@ label { display:block; font-size:11px; color:#928D80; margin-bottom:5px; text-tr
   .summary-metrics { grid-template-columns:repeat(auto-fit,minmax(132px,1fr)); }
   .info-tip { transform:translateX(-65%); max-width:140px; }
 }
+
+#simulationForm [hidden] { display:none; }

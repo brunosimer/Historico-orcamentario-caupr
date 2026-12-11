@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
-import { budgetPercent } from '../public/archive-math.js';
+import { budgetPercent, defaultCenterOwner } from '../public/archive-math.js';
 
 const source=fs.readFileSync(new URL('../public/app.js',import.meta.url),'utf8').replace(/\r\n/g,'\n');
 function section(start,end){const from=source.indexOf(start);assert.ok(from>=0,start);const to=end?source.indexOf(end,from):source.length;assert.ok(to>from,end);return source.slice(from,to);}
@@ -26,7 +26,7 @@ function renderer(){
  const detail={innerHTML:'',querySelectorAll:()=>[]};
  const ctx=vm.createContext({document:{getElementById:id=>nodes[id]},
   rowsFromSnapshot:s=>s.rows,visibleRows:s=>s.rows,selectedCategories:['Categoria'],categoryNames:()=>['Categoria'],filterBusca:{value:''},balanceOrder:{value:'name'},catState:{map:{Centro:'Categoria'},colors:{}},
-  budgetPercent,escHtml:String,safeHexColor:(value,fallback)=>fallback,currentRole:'viewer',nomeExibicaoConta:String,detalheCentroCard:detail,
+  ownerFilter:null,budgetPercent,defaultCenterOwner,escHtml:String,safeHexColor:(value,fallback)=>fallback,currentRole:'viewer',nomeExibicaoConta:String,detalheCentroCard:detail,
   lastCurrentSnap:current,availableDates:[previous.date,current.date],snapshotsByDate:{[previous.date]:previous,[current.date]:current},passesFilter:()=>true
  });
  vm.runInContext(utilities,ctx);

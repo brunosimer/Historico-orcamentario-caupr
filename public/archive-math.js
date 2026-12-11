@@ -26,7 +26,7 @@ export function evaluateGuideline(rule, value, base, type){
 }
 export function simulateTransfer(source, target, amount){
   if (!source || !target || source.id===target.id) throw new Error('Selecione contas diferentes. Elas podem ser do mesmo centro.');
-  const cents = x=>Math.round(Number(x)*100);
+  const cents = asCents;
   const n = cents(amount);
   if (!Number.isSafeInteger(n) || n <= 0) throw new Error('Informe um valor maior que zero.');
   if (![source,target].every(x=>[x.orcado,x.empenho,x.saldo].every(v=>Number.isSafeInteger(cents(v))))) throw new Error('Dados insuficientes para simular.');
@@ -35,4 +35,23 @@ export function simulateTransfer(source, target, amount){
     return {...x,orcado:(cents(x.orcado)+change)/100,saldo:(cents(x.saldo)+change)/100};
   }
   return {amount:n/100,source:apply(source,-n),target:apply(target,n)};
+}
+
+const asCents = amount => typeof amount==='number' && Number.isFinite(amount) ? Math.round(amount*100) : NaN;
+
+// Filtra pela identificação da atividade de fiscalização, não pela mera presença
+// da palavra "fiscalização" em projetos nem pela categoria atribuída.
+const fiscalizacaoCodes = new Set(['4.02.05.1.01','4.02.05.1.02','4.02.05.1.03','4.02.05.1.04','4.02.05.1.05','4.02.05.1.07']);
+export function defaultCenterOwner(center) {
+  const label=String(center??'').trim().normalize('NFD').replace(/[\u0300-\u036f]/g,'').toUpperCase();
+  const code=label.match(/^([\d.]+)(?:\s*-|$)/)?.[1];
+  if(fiscalizacaoCodes.has(code)||/^\d+\s*-\s*ATIVIDADES(?: DA)? GERENCIA DE FISCALIZACAO\b/.test(label)) return 'GEFIS';
+  return '';
+}
+export function simulateSupplement(target, amount, globalBefore) {
+  if(!target) throw new Error('Selecione a conta de destino.');
+  const n=asCents(amount), g=asCents(globalBefore), budget=asCents(target.orcado), balance=asCents(target.saldo);
+  if(!Number.isSafeInteger(n)||n<=0) throw new Error('Informe um valor maior que zero.');
+  if(![g,budget,balance,asCents(target.empenho),g+n,budget+n,balance+n].every(Number.isSafeInteger)) throw new Error('Dados insuficientes para simular.');
+  return {amount:n/100,target:{...target,orcado:(budget+n)/100,saldo:(balance+n)/100},global:(g+n)/100};
 }

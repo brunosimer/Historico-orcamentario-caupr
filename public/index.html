@@ -4,7 +4,7 @@
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 <title>Histórico Orçamentário · CAU/PR</title>
-<link rel="stylesheet" href="styles.css?v=fechamento-2026-r1" />
+<link rel="stylesheet" href="styles.css?v=fechamento-2026-r2" />
 </head>
 <body>
 
@@ -59,6 +59,7 @@
           <div id="catMultiList" class="category-toggles" role="group" aria-label="Categorias visíveis"></div>
           <div class="filter-fields">
             <label>Buscar centro de custo<input type="text" id="filterBusca" placeholder="Nome ou código…" /></label>
+            <label>Responsável<select id="ownerFilter"><option value="">Todos</option></select></label>
             <label>Ordenar pelo saldo do orçamento<select id="balanceOrder"><option value="desc">Maior para menor</option><option value="asc">Menor para maior</option><option value="name">Nome do centro</option></select></label>
             <label>Saldos exibidos<select id="balanceScope"><option value="all">Todos os saldos</option><option value="positive">Saldo disponível (positivo)</option><option value="zero">Saldo zerado</option><option value="negative">Saldo negativo</option></select></label>
             <label>Execução por<select id="executionStage"><option value="pagamento">Pago ÷ orçado</option><option value="liquidacao">Liquidado ÷ orçado</option><option value="empenho">Empenhado ÷ orçado</option></select></label>
@@ -100,13 +101,14 @@
       <section id="view-simulacoes" class="view" style="display:none;">
         <h2>Simulações de impacto</h2>
         <div class="card">
-          <h3>Transposição sem anular empenho</h3>
-          <p class="muted">Use o saldo desbloqueado da posição selecionada. Compare dotação, saldo e execução antes e depois. Nada é salvo nem lançado no SISCONT.</p>
+          <h3>Transposição ou reforço de dotação</h3>
+          <p class="muted" id="simulationHelp">Compare dotação, saldo e execução antes e depois. Nada é salvo nem lançado no SISCONT.</p>
           <p id="simulationDate" class="source-note"></p>
           <form id="simulationForm">
             <div class="filter-fields">
-              <label>Centro de origem<select id="simSourceCenter" required></select></label>
-              <label>Conta de origem<select id="simSourceAccount" required></select></label>
+              <label>Cenário<select id="simType"><option value="transfer">Transposição sem anular empenho</option><option value="supplement">Reforço com recurso adicional</option></select></label>
+              <label id="simSourceCenterLabel">Centro de origem<select id="simSourceCenter" required></select></label>
+              <label id="simSourceAccountLabel">Conta de origem<select id="simSourceAccount" required></select></label>
               <label>Centro de destino<select id="simTargetCenter" required></select></label>
               <label>Conta de destino<select id="simTargetAccount" required></select></label>
               <label>Valor a transpor (R$)<input id="simAmount" type="number" min="0.01" step="0.01" required /></label>
@@ -177,6 +179,6 @@
   </div>
 
   <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
-  <script type="module" src="app.js?v=fechamento-2026-r1"></script>
+  <script type="module" src="app.js?v=fechamento-2026-r2"></script>
 </body>
 </html>

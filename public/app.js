@@ -1,5 +1,5 @@
 import { readPdf } from './pdf-import.js';
-import { budgetPercent, executionMatches, guidelines2026, evaluateGuideline, simulateTransfer } from './archive-math.js';
+import { budgetPercent, executionMatches, guidelines2026, evaluateGuideline, simulateTransfer, simulateSupplement, defaultCenterOwner } from './archive-math.js';
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
 import {
   getAuth, onAuthStateChanged, signInWithEmailAndPassword, signOut, updatePassword
@@ -302,9 +302,11 @@ var catMultiList = document.getElementById('catMultiList');
 var balanceOrder = document.getElementById('balanceOrder');
 var balanceScope = document.getElementById('balanceScope');
 function categoryNames(){return Array.from(new Set(catState.list.concat(Object.values(catState.map)))).sort(function(a,b){return a.localeCompare(b,'pt-BR');});}
+const ownerFilter=document.getElementById('ownerFilter');
+ownerFilter.addEventListener('change',refreshFilteredViews);
 const executionStage=document.getElementById('executionStage'),executionMin=document.getElementById('executionMin'),executionMax=document.getElementById('executionMax');
 [executionStage,executionMin,executionMax].forEach(el=>el.addEventListener('input',refreshFilteredViews));
-document.getElementById('filterClear').addEventListener('click',function(){selectedCategories=categoryNames();filterBusca.value='';balanceOrder.value='desc';balanceScope.value='all';executionStage.value='pagamento';executionMin.value=executionMax.value='';renderCatMultiList();refreshFilteredViews();});
+document.getElementById('filterClear').addEventListener('click',function(){selectedCategories=categoryNames();filterBusca.value='';balanceOrder.value='desc';balanceScope.value='all';ownerFilter.value='';executionStage.value='pagamento';executionMin.value=executionMax.value='';renderCatMultiList();refreshFilteredViews();});
 filterBusca.addEventListener('input',refreshFilteredViews);
 balanceOrder.addEventListener('change',refreshFilteredViews);balanceScope.addEventListener('change',refreshFilteredViews);
 document.getElementById('catMultiAll').addEventListener('click',function(){selectedCategories=categoryNames();renderCatMultiList();refreshFilteredViews();});
@@ -323,6 +325,8 @@ function compareBudgetRows(a,b){return (balanceOrder.value==='name'?0:(balanceOr
 function visibleRows(snap){return rowsFromSnapshot(snap).filter(function(r){return passesFilter(r.centro)&&passesBalance(r)&&executionMatches(r,executionStage.value,executionMin.value,executionMax.value);}).sort(compareBudgetRows);}
 
 function passesFilter(centro){
+  if(ownerFilter.value==='__no_owner' && ownerFor(centro))return false;
+  if(ownerFilter.value && ownerFilter.value!=='__no_owner' && ownerFor(centro)!==ownerFilter.value)return false;
   if (selectedCategories !== null){
     var cat = catState.map[centro] || 'Sem categoria';
     if (selectedCategories.indexOf(cat) === -1) return false;
@@ -445,10 +449,14 @@ function centerKey(name){return /^\d+\s*-/.test(name)?name.split(/\s*-/)[0]:name
 function ownerFor(center){
   const owners=catState.responsaveis;
   const key=centerKey(center);
-  return owners && Object.hasOwn(owners,key) ? owners[key] : '';
+  return owners && Object.hasOwn(owners,key) ? owners[key] : defaultCenterOwner(center);
 }
 function renderCurrent(snap){
   const all=rowsFromSnapshot(snap);
+  if(ownerFilter){
+    const names=[...new Set(all.map(row=>ownerFor(row.centro)).filter(Boolean))].sort((x,y)=>x.localeCompare(y,'pt-BR'));
+    refillSelect(ownerFilter,['__no_owner',...names],name=>name==='__no_owner'?'Não informado':name,'Todos');
+  }
   if (!all.length){ currentCard.innerHTML='<p class="muted">Nenhum retrato salvo ainda.</p>'; return; }
   const rows=visibleRows(snap), global=totalBudget(all), selected=totalBudget(rows);
   let html='<p class="source-note">Posição de '+fmtDate(snap.date)+' · '+rows.length+' de '+all.length+' centros exibidos'+(snap.origem?.arquivo?' · '+escHtml(snap.origem.arquivo):'')+'</p>';
@@ -809,10 +817,12 @@ function renderCenterOwner(centro){
   box.innerHTML='<form class="filter-fields"><label>Responsável pelo centro<input maxlength="120" placeholder="Ainda não informado" /></label><button type="submit" class="btn">Salvar responsável</button></form><p class="source-note" role="status"></p>';
   const form=box.querySelector('form'),input=box.querySelector('input'),status=box.querySelector('p'),save=box.querySelector('button');
   input.value=name;
+  const key=centerKey(centro);
+  if(name && !Object.hasOwn(catState.responsaveis??{},key)) status.textContent='Responsável padrão. Você pode editar neste centro.';
   form.addEventListener('submit',async e=>{
     e.preventDefault();
     if(currentRole!=='master'||save.disabled)return;
-    const key=centerKey(centro),value=input.value.trim(),revision=authRevision;
+    const value=input.value.trim(),revision=authRevision;
     save.disabled=true;
     try{
       await setDoc(doc(db,'config','categorias'),{responsaveis:{[key]:value}},
@@ -924,6 +934,7 @@ function renderGuidelines(){
 [guidelineSelect,guidelineType].forEach(el=>el.addEventListener('change',renderGuidelines));
 
 const simForm=document.getElementById('simulationForm'),simResults=document.getElementById('simulationResults');
+const simType=document.getElementById('simType');
 const simCenters=['simSourceCenter','simTargetCenter'].map(id=>document.getElementById(id));
 const simAccounts=['simSourceAccount','simTargetAccount'].map(id=>document.getElementById(id));
 function refillSelect(select,values,label,placeholder){
@@ -937,10 +948,21 @@ function fillAccounts(i){
   refillSelect(simAccounts[i],Object.keys(accounts).sort((a,b)=>nomeExibicaoConta(a).localeCompare(nomeExibicaoConta(b),'pt-BR')),nomeExibicaoConta,'Selecione a conta');
   simResults.replaceChildren();
 }
+function updateSimulationType(){
+  const supplement=simType.value==='supplement';
+  for(const id of ['simSourceCenterLabel','simSourceAccountLabel']) document.getElementById(id).hidden=supplement;
+  for(const el of [simCenters[0],simAccounts[0]]) {el.disabled=supplement;el.required=!supplement;}
+  document.getElementById('simulationHelp').textContent=supplement
+    ? 'Mostra o impacto de um recurso adicional hipotético. Não identifica a fonte nem autoriza suplementação.'
+    : 'Usa só o saldo desbloqueado da conta de origem. Não anula empenho e não altera o retrato.';
+  simResults.replaceChildren();
+}
+simType.addEventListener('change',updateSimulationType);
 function refreshSimulationInputs(){
   const available=Object.keys(lastCurrentSnap?.centros||{}).sort((a,b)=>a.localeCompare(b,'pt-BR'));
   document.getElementById('simulationDate').textContent=lastCurrentSnap?'Retrato de '+fmtDate(lastCurrentSnap.date):'Selecione um retrato no painel.';
   simCenters.forEach((el,i)=>{refillSelect(el,available,String,'Selecione o centro');fillAccounts(i);});
+  updateSimulationType();
   renderGuidelines();
 }
 simCenters.forEach((el,i)=>el.addEventListener('change',()=>{simAccounts[i].value='';fillAccounts(i);}));
@@ -953,19 +975,24 @@ simForm.addEventListener('submit',event=>{
     return {id:JSON.stringify([el.value,name]),label:el.value+' · '+nomeExibicaoConta(name),orcado:entry.Orc_Desbloq+entry.Empenhado,empenho:entry.Empenhado,saldo:entry.Orc_Desbloq};
   });
   try{
-    const result=simulateTransfer(source,target,document.getElementById('simAmount').valueAsNumber);
-    const rows=[[source,result.source],[target,result.target]];
+    const amount=document.getElementById('simAmount').valueAsNumber;
     const global=totalBudget(rowsFromSnapshot(lastCurrentSnap)).orcado;
-    simResults.innerHTML='<p><strong>'+fmt(result.amount)+'</strong> transferidos na simulação. O orçado global e o empenhado não mudam.</p>'+
+    const supplement=simType.value==='supplement';
+    const result=supplement?simulateSupplement(target,amount,global):simulateTransfer(source,target,amount);
+    const globalAfter=supplement?result.global:global;
+    const rows=supplement?[[target,result.target]]:[[source,result.source],[target,result.target]];
+    const headline=supplement?'Dotação global simulada: '+fmt(global)+' → '+fmt(globalAfter)+'. O empenhado não muda.':
+      'Valor transferido na simulação: '+fmt(result.amount)+'. O orçado global e o empenhado não mudam.';
+    simResults.innerHTML='<p><strong>'+headline+'</strong></p>'+
       '<table><thead><tr><th>Conta</th><th>Orçado antes</th><th>Orçado depois</th><th>Saldo antes</th><th>Saldo depois</th><th>Empenhado ÷ orçado</th></tr></thead><tbody>'+
-      rows.map(([a,b])=>'<tr><td>'+escHtml(a.label)+'</td><td>'+withShare(a.orcado,global,'do global')+'</td><td>'+withShare(b.orcado,global,'do global')+'</td><td>'+withShare(a.saldo,a.orcado)+'</td><td>'+withShare(b.saldo,b.orcado)+'</td><td>'+displayPct(a.empenho,a.orcado)+' → '+displayPct(b.empenho,b.orcado)+'</td></tr>').join('')+
+      rows.map(([a,b])=>'<tr><td>'+escHtml(a.label)+'</td><td>'+withShare(a.orcado,global,'do global')+'</td><td>'+withShare(b.orcado,globalAfter,'do global')+'</td><td>'+withShare(a.saldo,a.orcado)+'</td><td>'+withShare(b.saldo,b.orcado)+'</td><td>'+displayPct(a.empenho,a.orcado)+' → '+displayPct(b.empenho,b.orcado)+'</td></tr>').join('')+
       '</tbody></table>';
   }catch(e){simResults.textContent=e.message;}
 });
 
 window.addEventListener('budget-session-reset',()=>{
   lastCurrentSnap=null;snapshotsByDate={};availableDates=[];
-  formBases.clear();formValues.clear();simForm.reset();
+  formBases.clear();formValues.clear();simForm.reset();ownerFilter.value='';
   currentCard.replaceChildren();categorySummaryCard.replaceChildren();detalheCentroCard.replaceChildren();
   document.getElementById('centerOwner').replaceChildren();
   refreshSimulationInputs();
