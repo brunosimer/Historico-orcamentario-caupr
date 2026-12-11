@@ -1,4 +1,4 @@
-import { mountTranspositionUI } from './transposition-ui.js?v=1';
+import { mountTranspositionUI } from './transposition-ui.js?v=2';
 import { readPdf } from './pdf-import.js';
 import { budgetPercent, executionMatches, guidelines2026, evaluateGuideline, simulateTransfer, simulateSupplement, defaultCenterOwner } from './archive-math.js?v=fechamento-2026-r3';
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
@@ -113,7 +113,7 @@ function enterApp(){
 
 // ---------- navegação da barra lateral ----------
 function showView(view){
-  if (['categorias','retratos'].includes(view) && currentRole !== 'master') return;
+  if (['categorias','retratos','transposicoes'].includes(view) && currentRole !== 'master') return;
   document.querySelectorAll('.nav-item[data-view]').forEach(function(btn){
     var active = btn.dataset.view === (view === 'categorias' ? 'conta' : view);
     btn.classList.toggle('active',active);
@@ -122,6 +122,7 @@ function showView(view){
   document.querySelectorAll('.view').forEach(function(v){ v.style.display = v.id === 'view-'+view ? 'block' : 'none'; });
   document.getElementById('budgetControls').hidden = view !== 'inicio';
   if (view === 'simulacoes') refreshSimulationInputs();
+  if (view === 'transposicoes') transpositionUI.update();
 }
 document.querySelectorAll('.nav-item[data-view]').forEach(btn=>btn.addEventListener('click',()=>showView(btn.dataset.view)));
 document.getElementById('openCategories').addEventListener('click',()=>showView('categorias'));
@@ -991,12 +992,12 @@ const simType=document.getElementById('simType');
 const simCenters=['simSourceCenter','simTargetCenter'].map(id=>document.getElementById(id));
 const simAccounts=['simSourceAccount','simTargetAccount'].map(id=>document.getElementById(id));
 const transpositionUI=mountTranspositionUI({
-  getSnapshot:()=>lastCurrentSnap,
+  getSnapshots:()=>snapshotsByDate,
+  getCurrent:()=>lastCurrentSnap,
   getUser:()=>currentUser,
   getRole:()=>currentRole,
   centers:MAPEAMENTO_CENTROS,
-  alias:nomeExibicaoConta,
-  getSelection:()=>[...simCenters.map((el,i)=>({center:el.value,raw:simAccounts[i].value})),document.getElementById('simAmount').value]
+  alias:nomeExibicaoConta
 });
 function refillSelect(select,values,label,placeholder){
   const previous=select.value;
@@ -1017,7 +1018,6 @@ function updateSimulationType(){
     ? 'Mostra o impacto de um recurso adicional hipotético. Não identifica a fonte nem autoriza suplementação.'
     : 'Usa só o saldo desbloqueado da conta de origem. Não anula empenho e não altera o retrato.';
   simResults.replaceChildren();
-  transpositionUI.update();
 }
 simType.addEventListener('change',updateSimulationType);
 function refreshSimulationInputs(){
@@ -1026,6 +1026,7 @@ function refreshSimulationInputs(){
   simCenters.forEach((el,i)=>{refillSelect(el,available,String,'Selecione o centro');fillAccounts(i);});
   updateSimulationType();
   renderGuidelines();
+  transpositionUI.update();
 }
 simCenters.forEach((el,i)=>el.addEventListener('change',()=>{simAccounts[i].value='';fillAccounts(i);}));
 simForm.addEventListener('input',()=>simResults.replaceChildren());

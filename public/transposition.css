@@ -18,8 +18,8 @@
 .tr-document-logo { display:block; width:100%; height:auto; max-height:85px; object-fit:contain; margin-inline:auto; }
 .tr-sheet .tr-document-title { font:700 11.5pt/1.2 'Times New Roman',serif; margin:28px 0 22px; text-align:center; }
 .tr-document-date { text-align:right; margin:0 3% 24px 0; }
-.tr-sheet table { width:100%; table-layout:fixed; border-collapse:collapse; margin:10px 0; font-size:8.5pt; color:#000; }
-.tr-sheet .tr-projects td,.tr-sheet .tr-sheet th,.tr-sheet td { font-family:"Times New Roman",serif; color:#000; text-transform:none; text-align:left; letter-spacing:normal; }
+.tr-sheet table { width:calc(100% - 2px); table-layout:fixed; border-collapse:collapse; margin:10px 0; font-size:8.5pt; color:#000; }
+.tr-sheet th,.tr-sheet td { font-family:"Times New Roman",serif; color:#000; text-transform:none; text-align:left; letter-spacing:normal; }
 .tr-projects th { border:1px solid #777; white-space:pre-line; font-size:8.5pt; padding:5px; }
 .tr-sheet th,.tr-sheet td { font-family:"Times New Roman",serif; color:#000; text-transform:none; text-align:left; letter-spacing:normal; }
 .tr-projects th { background:#c4dfb2; text-align:left; width:33%; }
@@ -46,3 +46,15 @@
   .tr-doc-table thead { display:table-header-group; }
   .tr-sheet tr { break-inside:avoid; }
 }
+
+.tr-sheet .tr-projects { border:1.15pt solid #555; }
+.tr-sheet .tr-projects th,.tr-sheet .tr-projects td { border:1.15pt solid #555; }
+.tr-sheet .tr-doc-table th,.tr-sheet .tr-doc-table td { border:1.05pt solid #577447; }
+.tr-sheet .tr-doc-table .tr-total th,.tr-sheet .tr-doc-table .tr-total td { border:none; }
+.tr-sheet .tr-justification { border:1.05pt solid #577447; margin-right:2px; }
+.tr-sheet .tr-signature { margin-top:78px; }
+#trReference { display:block; max-width:100%; margin:3px 0 9px; }
+#trSavedDocuments article { border-top:1px solid #d9d2c1; padding:10px 0 14px; }
+#trSavedDocuments .tr-archive-row { display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
+#trSavedDocuments .tr-archive-table { overflow:auto; margin-top:8px; }
+#trSavedDocuments .tr-archive-badge { font-weight:700; color:#33463c; }

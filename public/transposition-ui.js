@@ -1,4 +1,5 @@
-import {itemCode,resolveTranspositionCenter,validateTransposition,buildTranspositionDocument,upsertSigners,brl} from './transposition.js?v=1';
+import {itemCode,resolveTranspositionCenter,validateTransposition,buildTranspositionDocument,upsertSigners,brl} from './transposition.js?v=2';
+import {compareTransposition} from './transposition-history.js?v=1';
 const MANUAL='__tr_manual__';
 const $=id=>document.getElementById(id);
 function control(tag,attrs={},txt){
@@ -11,12 +12,14 @@ function field(label,element){const box=control('label',{},label);box.append(ele
 function options(select,list,empty){
   select.replaceChildren(new Option(empty,''),...list.map(x=>new Option(x[1],x[0])));
 }
-export function mountTranspositionUI({getSnapshot,getUser,getRole,centers,alias,getSelection}){
+export function mountTranspositionUI({getSnapshots,getCurrent,getUser,getRole,centers,alias}){
   const panel=$('trPanel'), form=$('trForm'), preview=$('trPreview'), printBody=$('trPrintContent'), open=$('trOpen');
   const date=$('trDate'), name=$('trName'), role=$('trRole'), saved=$('trSaved'), signerStatus=$('trSignerStatus');
   const balance=$('trTotals'), message=$('trMessage'), confirm=$('trConfirm'), confirmLabel=$('trConfirmLabel');
   const setters={origins:$('trOrigins'),destinations:$('trDestinations')};
-  let model={origins:[],destinations:[]},snapshot=null, roster=[], validated=false;
+  let model={origins:[],destinations:[]},snapshot=null, roster=[], currentDocument=null;
+  const reference=$('trReference'), archive=$('trSavedDocuments'), archivePreview=$('trSavedPreview');
+  let archiveMessage='';
   const key=()=>getUser()?.uid ? 'historico:signers:v1:'+getUser().uid : '';
   function hydrate(){
     try{roster=upsertSigners([],JSON.parse(localStorage.getItem(key())||'[]'));}catch{roster=[];}
@@ -62,7 +65,7 @@ export function mountTranspositionUI({getSnapshot,getUser,getRole,centers,alias,
     balance.textContent='Origem: '+brl(sums[0])+'  ·  Destino: '+brl(sums[1])+'  ·  Diferença: '+brl(sums[0]-sums[1]);
   }
   function invalidate(){
-    validated=false;preview.replaceChildren();printBody.replaceChildren();$('trPrint').disabled=true;message.textContent='';
+    currentDocument=null;preview.replaceChildren();printBody.replaceChildren();$('trPrint').disabled=true;$('trSaveDocument').disabled=true;message.textContent='';
     confirmLabel.hidden=true;confirm.checked=false;displayTotals();
   }
   function getAccount(r){
@@ -122,14 +125,23 @@ export function mountTranspositionUI({getSnapshot,getUser,getRole,centers,alias,
   function blank(x={}){return {center:x.center||'',raw:x.raw||'',value:x.value||'',manualCode:'',manualName:'',centerCode:'',centerName:''};}
   $('trAddOrigin').addEventListener('click',()=>{model.origins.push(blank());fillRows('origins',true);invalidate();});
   $('trAddDestination').addEventListener('click',()=>{model.destinations.push(blank());fillRows('destinations',true);invalidate();});
+  function shownDate(d){return d?d.split('-').reverse().join('/'):'—';}
+  function updateReference(dateValue){
+    const dates=Object.keys(getSnapshots()||{}).filter(k=>getSnapshots()[k]?.centros).sort().reverse();
+    options(reference,dates.map(d=>[d,shownDate(d)]),'Selecione um retrato');
+    reference.value=dates.includes(dateValue)?dateValue:dates[0]||'';
+    snapshot=getSnapshots()?.[reference.value]??null;
+    $('trSnapshot').textContent=snapshot?'Retrato usado: '+shownDate(snapshot.date)+'. Não altera o retrato nem faz lançamento.':'Não há retrato disponível.';
+    fillRows('origins');fillRows('destinations');invalidate();
+  }
+  reference.addEventListener('change',()=>updateReference(reference.value));
   open.addEventListener('click',()=>{
     if(getRole()!=='master')return;
-    if(!panel.hidden){panel.hidden=true;open.setAttribute('aria-expanded','false');invalidate();return;}
-    snapshot=getSnapshot();const [s,t,v]=getSelection();
-    if(!snapshot)return;
-    model={origins:[blank({...s,value:v})],destinations:[blank({...t,value:v})]};
-    form.reset();hydrate();signerStatus.textContent='';$('trSnapshot').textContent='Retrato usado: '+snapshot.date.split('-').reverse().join('/')+'. Não altera o retrato nem faz lançamento.';
-    panel.hidden=false;open.setAttribute('aria-expanded','true');fillRows('origins');fillRows('destinations');invalidate();date.focus();
+    if(!panel.hidden){panel.hidden=true;open.textContent='Novo documento';open.setAttribute('aria-expanded','false');invalidate();return;}
+    model={origins:[blank()],destinations:[blank()]};
+    form.reset();hydrate();signerStatus.textContent='';
+    panel.hidden=false;open.textContent='Fechar formulário';open.setAttribute('aria-expanded','true');
+    updateReference(getCurrent()?.date);date.focus();
   });
   form.addEventListener('input',e=>{if(e.target!==confirm&&e.target.type!=='file')invalidate();});
   form.addEventListener('submit',e=>{
@@ -144,26 +156,105 @@ export function mountTranspositionUI({getSnapshot,getUser,getRole,centers,alias,
         confirmLabel.hidden=false;confirm.focus();return;
       }
       const rendered=buildTranspositionDocument(data,result);
-      preview.replaceChildren(rendered);printBody.replaceChildren(rendered.cloneNode(true));$('trPrint').disabled=false;validated=true;
+      preview.replaceChildren(rendered);currentDocument={data,result,reference:reference.value};
+      $('trPrint').disabled=false;$('trSaveDocument').disabled=false;
       message.textContent=result.notices.length?'Minuta preparada, com ressalva de saldo não verificado.':'Documento conferido. Você já pode salvar em PDF.';
       remember();
     }catch(e){message.textContent=e.message;}
   });
-  $('trPrint').addEventListener('click',()=>{
-    if(!validated||getRole()!=='master')return;
+  const archiveKey=()=>getUser()?.uid?'historico:transpositions:v1:'+getUser().uid:'';
+  function readArchive(){
+    if(!archiveKey()||getRole()!=='master')return [];
+    try{const entries=JSON.parse(localStorage.getItem(archiveKey())||'[]');return Array.isArray(entries)?entries.filter(e=>e?.data?.date&&Array.isArray(e.data.origins)&&Array.isArray(e.data.destinations)&&e.result).slice(0,200):[];}
+    catch{return [];}
+  }
+  function archivePut(records){
+    if(!archiveKey()||getRole()!=='master')return false;
+    try{localStorage.setItem(archiveKey(),JSON.stringify(records));return true;}
+    catch{return false;}
+  }
+  function print(data,result){
+    if(getRole()!=='master')return;
+    printBody.replaceChildren(buildTranspositionDocument(data,result));
     const original=document.title;
-    document.title='Solicitação de transposição - '+date.value;
+    document.title='Solicitação de transposição - '+data.date;
     document.body.classList.add('tr-printing');
-    try{window.print();}finally{document.body.classList.remove('tr-printing');document.title=original;}
+    try{window.print();}finally{document.body.classList.remove('tr-printing');document.title=original;printBody.replaceChildren();}
+  }
+  $('trPrint').addEventListener('click',()=>{if(currentDocument)print(currentDocument.data,currentDocument.result);});
+  $('trSaveDocument').addEventListener('click',()=>{
+    if(!currentDocument||getRole()!=='master')return;
+    const records=readArchive();
+    if(records.length>=200){message.textContent='O arquivo local chegou ao limite de 200 documentos. Salve a cópia em PDF.';return;}
+    const item={...currentDocument,id:crypto.randomUUID(),savedAt:new Date().toISOString()};
+    if(!archivePut([item,...records])){message.textContent='O navegador não salvou o documento. Use a opção de salvar em PDF.';return;}
+    $('trSaveDocument').disabled=true;message.textContent='Documento arquivado neste navegador. Veja a conferência abaixo.';
+    renderArchive();
   });
+  const badge={
+    pending:'Aguardando retratos antes e depois',
+    incomplete:'Conferência incompleta',
+    compatible:'✓ Variação compatível nos retratos',
+    unchanged:'Sem variação na dotação',
+    different:'Variação diferente da prevista'
+  };
+  function evidenceBox(item,resultBox,end){
+    const compared=compareTransposition(item.data,getSnapshots(),centers,end);
+    const signed=raw=>raw==null?'—':raw>0?'+'+brl(raw):brl(raw);
+    resultBox.replaceChildren(control('p',{className:'tr-archive-badge'},badge[compared.kind]||badge.pending));
+    if(compared.options.length>0){
+      const select=control('select');
+      options(select,compared.options.map(d=>[d,shownDate(d)]),'Selecione o retrato posterior');
+      select.value=compared.after;
+      select.addEventListener('change',()=>evidenceBox(item,resultBox,select.value));
+      resultBox.append(field('Comparar com o retrato de',select));
+    }
+    if(compared.before&&compared.after)resultBox.append(control('p',{className:'source-note'},'Base: '+shownDate(compared.before)+' · Comparação: '+shownDate(compared.after)+' · Dotação = saldo desbloqueado + empenhado.'));
+    if(compared.rows.length){
+      const wrap=control('div',{className:'tr-archive-table'}),table=control('table'),head=control('thead'),row=control('tr');
+      for(const col of ['Centro de custo / conta','Esperado','Observado'])row.append(control('th',{},col));
+      head.append(row);table.append(head);
+      const tb=control('tbody');
+      for(const line of compared.rows){
+        const r=control('tr');
+        for(const cell of [line.center.code+' / '+line.account.code,signed(line.expected),signed(line.delta)])r.append(control('td',{},cell));
+        tb.append(r);
+      }
+      table.append(tb);wrap.append(table);resultBox.append(wrap);
+    }
+  }
+  function renderArchive(){
+    archive.replaceChildren();
+    if(getRole()!=='master')return;
+    const items=readArchive();
+    if(archiveMessage)archive.append(control('p',{role:'status'},archiveMessage));
+    if(!items.length){archive.append(control('p',{className:'muted'},'Nenhum documento salvo neste navegador.'));return;}
+    for(const item of items){
+      const card=control('article'),top=control('div',{className:'tr-archive-row'});
+      top.append(control('strong',{},shownDate(item.data.date)+' · '+brl(item.result.sum)+' · '+item.data.name));
+      const openSaved=control('button',{className:'btn',type:'button'},'Abrir prévia');
+      const pdf=control('button',{className:'btn',type:'button'},'Salvar PDF');
+      const evidence=control('details'),result=control('div');
+      evidence.append(control('summary',{},'Conferir dotação nas contas'),result);
+      const forBadge=compareTransposition(item.data,getSnapshots(),centers);
+      top.append(openSaved,pdf,control('span',{className:'tr-archive-badge'},badge[forBadge.kind]));
+      openSaved.addEventListener('click',()=>{
+        archivePreview.replaceChildren(buildTranspositionDocument(item.data,item.result));
+        archivePreview.scrollIntoView({block:'start',behavior:'smooth'});
+      });
+      pdf.addEventListener('click',()=>print(item.data,item.result));
+      evidence.addEventListener('toggle',()=>{if(evidence.open)evidenceBox(item,result);});
+      card.append(top,evidence);
+      archive.append(card);
+    }
+  }
   function reset(){
-    if(!panel.hidden){panel.hidden=true;open.setAttribute('aria-expanded','false');form.reset();invalidate();}
+    if(!panel.hidden){panel.hidden=true;open.textContent='Novo documento';open.setAttribute('aria-expanded','false');form.reset();invalidate();}
     snapshot=null;
-    preview.replaceChildren();printBody.replaceChildren();roster=[];signerStatus.textContent='';
+    preview.replaceChildren();printBody.replaceChildren();archive.replaceChildren();archivePreview.replaceChildren();roster=[];signerStatus.textContent='';archiveMessage='';
   }
   return {reset,update(){
-    const current=getSnapshot();
-    open.hidden=getRole()!=='master'||!current||$('simType').value!=='transfer';
-    if(snapshot&&(snapshot!==current||getRole()!=='master'||$('simType').value!=='transfer'))reset();
+    open.hidden=getRole()!=='master'||!Object.keys(getSnapshots()||{}).length;
+    if($('view-transposicoes').style.display!=='none')renderArchive();
   }};
 }
