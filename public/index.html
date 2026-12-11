@@ -4,8 +4,7 @@
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 <title>Histórico Orçamentário · CAU/PR</title>
-<link rel="stylesheet" href="styles.css" />
-<link rel="stylesheet" href="lab.css?v=20261106-api-disponivel-v3" />
+<link rel="stylesheet" href="styles.css?v=fechamento-2026-r1" />
 </head>
 <body>
 
@@ -36,16 +35,17 @@
         <div class="sidebar-title">Histórico<br/>orçamentário</div>
         <div class="sidebar-sub">CAU/PR</div>
       </div>
-      <button class="nav-item active" data-view="inicio">Situação atual</button>
-      <button class="nav-item" data-view="estudos">Estudos</button>
-      <button class="nav-item master-only" data-view="categorias">Categorias</button>
-      <button class="nav-item master-only" data-view="retratos">Retratos (upload)</button>
-      <button class="nav-item master-only" data-view="backup">Backup</button>
-      <button class="nav-item" data-view="conta">Minha conta</button>
-      <button class="nav-item" id="labNav" data-view="laboratorio" hidden>Laboratório Implanta</button>
+      <button type="button" id="toggleSidebar" class="sidebar-toggle" aria-expanded="true" aria-controls="sidebarLinks" title="Recolher menu" aria-label="Recolher menu"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4h18v16H3z M9 4v16 M16 9l-3 3 3 3"/></svg></button>
+      <div id="sidebarLinks" class="sidebar-links">
+        <button class="nav-item active" data-view="inicio" title="Conteúdo e execução por centro de custo" aria-label="Painel 2026"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z"/></svg><span class="nav-label">Painel 2026</span></button>
+        <button class="nav-item" data-view="diretrizes" title="Compare valores conferidos com os limites de 2026" aria-label="Diretrizes"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 3h8v4H8z M7 5H4v16h16V5h-3 M8 13l2 2 5-5"/></svg><span class="nav-label">Diretrizes</span></button>
+        <button class="nav-item" data-view="simulacoes" title="Simule transposições sem alterar o orçamento" aria-label="Simulações"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h17m-4-4 4 4-4 4 M21 17H4m4-4-4 4 4 4"/></svg><span class="nav-label">Simulações</span></button>
+        <button class="nav-item master-only" data-view="retratos" title="Importe os relatórios de disponibilidade do SISCONT" aria-label="Retratos (upload)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V4m-4 4 4-4 4 4 M4 15v5h16v-5"/></svg><span class="nav-label">Retratos (upload)</span></button>
+        <button class="nav-item" data-view="conta" title="Senha e configurações" aria-label="Minha conta"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 8a4 4 0 1 1-8 0 4 4 0 0 1 8 0z M4 21v-2a8 8 0 0 1 16 0v2"/></svg><span class="nav-label">Minha conta</span></button>
+      </div>
       <div class="sidebar-footer">
         <div class="sidebar-user" id="sidebarUser"></div>
-        <button class="btn" id="logoutBtn" style="width:100%;">Sair</button>
+        <button class="btn sidebar-logout" id="logoutBtn" title="Sair" aria-label="Sair"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 3H4v18h6 M9 12h12m-4-4 4 4-4 4"/></svg><span class="nav-label">Sair</span></button>
       </div>
     </nav>
 
@@ -54,15 +54,19 @@
       <div id="budgetControls">
         <div class="card filter-card">
           <h3>Categorias visíveis</h3>
-          <p class="muted">Clique para ligar ou desligar uma categoria inteira. Os filtros valem para os cartões, o resumo e os estudos.</p>
+          <p class="muted">Clique para ligar ou desligar uma categoria inteira. Os filtros valem para os cartões e o resumo do painel.</p>
           <div class="filter-actions"><button class="btn" id="catMultiAll">Ligar todas</button><button class="btn" id="catMultiNone">Desligar todas</button><span id="categorySelectionStatus" role="status"></span></div>
           <div id="catMultiList" class="category-toggles" role="group" aria-label="Categorias visíveis"></div>
           <div class="filter-fields">
             <label>Buscar centro de custo<input type="text" id="filterBusca" placeholder="Nome ou código…" /></label>
             <label>Ordenar pelo saldo do orçamento<select id="balanceOrder"><option value="desc">Maior para menor</option><option value="asc">Menor para maior</option><option value="name">Nome do centro</option></select></label>
             <label>Saldos exibidos<select id="balanceScope"><option value="all">Todos os saldos</option><option value="positive">Saldo disponível (positivo)</option><option value="zero">Saldo zerado</option><option value="negative">Saldo negativo</option></select></label>
+            <label>Execução por<select id="executionStage"><option value="pagamento">Pago ÷ orçado</option><option value="liquidacao">Liquidado ÷ orçado</option><option value="empenho">Empenhado ÷ orçado</option></select></label>
+            <label>% de execução de<input id="executionMin" type="number" step="any" placeholder="15" /></label>
+            <label>% de execução até<input id="executionMax" type="number" step="any" placeholder="40" /></label>
             <button class="btn" id="filterClear">Limpar filtros</button>
           </div>
+          <p id="executionNote" class="muted" role="status"></p>
         </div>
         <div class="card" id="dateSliderCard">
           <h3>Posição do orçamento em <span id="referenceHeading">—</span></h3><div class="reference-controls"><label>Mês de referência<select id="referenceMonth" disabled></select></label><label>Data disponível<select id="referenceDate" disabled></select></label></div>
@@ -73,24 +77,51 @@
           <p class="muted" style="margin:6px 0 0;">A barra percorre os retratos importados. O mês abre sua última data disponível; os valores representam a coluna Na Data dessa referência, sem interpolação.</p>
         </div>
       </div>
-      <section id="view-inicio" class="view"><h2>Situação atual</h2>
+      <section id="view-inicio" class="view"><h2>Painel do orçamento 2026</h2>
         <div class="card" id="currentCard"><p class="muted">Carregando...</p></div>
         <h2 style="margin-top:28px;">Resumo por categoria</h2>
         <div class="card" id="categorySummaryCard"><p class="muted">Carregando...</p></div>
       </section>
 
-      <section id="view-estudos" class="view" style="display:none;">
-        <h2>Estudos do orçamento</h2>
-        <p class="muted">Análises dos retratos carregados, considerando as categorias e a busca selecionadas. Nenhum novo upload é necessário.</p>
-        <div class="card"><h3>Comparar duas posições</h3><div class="reference-controls"><label>Posição inicial<select id="studyFrom"></select></label><label>Posição final<select id="studyTo"></select></label></div><p class="muted">Variação entre posições acumuladas; não equivale necessariamente à movimentação do período. Centros ausentes são sinalizados.</p></div>
-        <div id="studiesContent"></div>
-        <div class="card"><h3>Como interpretar</h3><p>Saldo disponível = saldo orçamentário do retrato. A liquidar = empenhado − liquidado. A pagar = liquidado − pago. Percentual pago = pago ÷ orçado.</p><p>Meses sem retrato não recebem valores estimados. Retratos antigos conservam seus valores e são sinalizados para conferência.</p><p>Referências: <a href="https://www.usaspending.gov/explorer" target="_blank" rel="noopener">USAspending</a>, <a href="https://www.gov.uk/government/statistics/public-spending-statistics-release-december-2025" target="_blank" rel="noopener">Tesouro britânico</a>, <a href="https://transparencia.gob.es/publicidad-activa/por-materias/informacion-economico-presupuestaria/ejecucion" target="_blank" rel="noopener">Portal da Transparência da Espanha</a>.</p></div>
+      <section id="view-diretrizes" class="view" style="display:none;">
+        <h2>Diretrizes orçamentárias 2026</h2>
+        <div class="card">
+          <p>Confira os limites com os valores validados no PAO ou na execução. Os retratos de despesa do SISCONT não bastam para calcular a RAL nem identificar automaticamente todas as despesas elegíveis.</p>
+          <p id="guidelineDate" class="source-note"></p>
+          <p class="source-note">Fonte: Diretrizes para Elaboração do Plano de Ação e Orçamento 2026, Ajuste Pós-Plenária, seção 3.1.1.</p>
+          <div class="filter-fields">
+            <label>Diretriz<select id="guidelineSelect"><option value="">Todas</option></select></label>
+            <label>Base da análise<select id="guidelineType"><option value="programacao">Programação</option><option value="execucao">Execução (indicativo)</option></select></label>
+          </div>
+        </div>
+        <div id="guidelineResults"></div>
+      </section>
+
+      <section id="view-simulacoes" class="view" style="display:none;">
+        <h2>Simulações de impacto</h2>
+        <div class="card">
+          <h3>Transposição sem anular empenho</h3>
+          <p class="muted">Use o saldo desbloqueado da posição selecionada. Compare dotação, saldo e execução antes e depois. Nada é salvo nem lançado no SISCONT.</p>
+          <p id="simulationDate" class="source-note"></p>
+          <form id="simulationForm">
+            <div class="filter-fields">
+              <label>Centro de origem<select id="simSourceCenter" required></select></label>
+              <label>Conta de origem<select id="simSourceAccount" required></select></label>
+              <label>Centro de destino<select id="simTargetCenter" required></select></label>
+              <label>Conta de destino<select id="simTargetAccount" required></select></label>
+              <label>Valor a transpor (R$)<input id="simAmount" type="number" min="0.01" step="0.01" required /></label>
+              <button class="btn primary" type="submit">Simular</button>
+            </div>
+          </form>
+          <div id="simulationResults" class="table-scroll" aria-live="polite"></div>
+        </div>
       </section>
 
       <section id="view-detalheCentro" class="view" style="display:none;">
         <button class="btn" id="detalheVoltarBtn" style="margin-bottom:16px;">← Voltar</button>
         <h2 id="detalheCentroTitulo">Centro de custo</h2>
         <p class="muted" id="detalheCentroData" style="margin:2px 0 18px;"></p>
+        <div class="card" id="centerOwner"></div>
         <div class="card" id="detalheCentroCard"><p class="muted">Carregando...</p></div>
       </section>
 
@@ -126,14 +157,6 @@
         </div>
       </section>
 
-      <section id="view-backup" class="view master-only" style="display:none;">
-        <h2>Backup</h2>
-        <div class="card">
-          <p class="muted" style="margin:0 0 12px;">Baixe uma cópia de segurança de todo o histórico salvo na nuvem.</p>
-          <button class="btn primary" id="exportBtn">Exportar histórico completo (.json)</button>
-        </div>
-      </section>
-
       <section id="view-conta" class="view" style="display:none;">
         <h2>Minha conta</h2>
         <div class="card">
@@ -143,17 +166,17 @@
           <div><button class="btn primary" id="changePasswordBtn">Trocar minha senha</button></div>
           <p class="muted" id="passwordMsg" style="margin-top:10px;"></p>
         </div>
+        <div class="card master-only"><h3>Configurações do painel</h3><button id="openCategories" class="btn">Gerenciar categorias</button></div>
         <div class="card master-only" id="manageAccessCard">
           <h3 style="font-size:14px; margin-bottom:10px;">Gerenciar acesso</h3>
           <p class="muted" style="margin:0 0 12px;">Para dar acesso a alguém: no <a href="https://console.firebase.google.com" target="_blank" style="color:#2E5A8C;">Firebase Console → Authentication → Users → Add user</a>, crie o e-mail/senha da pessoa. No primeiro login dela no sistema, o acesso é liberado automaticamente como visualizador(a) — você não precisa fazer mais nada aqui. Só o e-mail cadastrado como master (em Firestore → config → roles) entra com acesso completo.</p>
         </div>
       </section>
 
-      <section id="view-laboratorio" class="view" style="display:none;"></section>
     </main>
   </div>
 
   <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
-  <script type="module" src="app.js?v=20261106-api-disponivel-v3"></script>
+  <script type="module" src="app.js?v=fechamento-2026-r1"></script>
 </body>
 </html>

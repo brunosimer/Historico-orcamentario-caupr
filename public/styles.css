@@ -156,3 +156,40 @@ label { display:block; font-size:11px; color:#928D80; margin-bottom:5px; text-tr
 .study-table td:not(:first-child) {white-space:nowrap;}
 [hidden] {display:none !important;}
 @media(max-width:480px){.study-rank {grid-template-columns:1fr;}.study-bar {grid-column:1;}}
+
+/* Histórico 2026 */
+.sidebar { position:relative; }
+.sidebar-links { display:flex; flex-direction:column; }
+.sidebar-header { padding-right:44px; }
+.sidebar-toggle { position:absolute; top:17px; right:9px; display:grid; place-items:center; width:32px; height:32px; border:1px solid #625d50; border-radius:7px; color:inherit; background:transparent; cursor:pointer; }
+.sidebar svg { width:18px; height:18px; fill:none; stroke:currentColor; stroke-width:1.6; stroke-linecap:round; stroke-linejoin:round; flex:none; }
+.sidebar .nav-item,.sidebar-logout { display:flex; align-items:center; gap:10px; }
+.sidebar-logout { width:100%; justify-content:center; }
+.sidebar-collapsed .sidebar { width:60px; padding-top:60px; }
+.sidebar-collapsed :is(.sidebar-header,.nav-label,.sidebar-user) { display:none; }
+.sidebar-collapsed .sidebar-toggle { right:14px; }
+.sidebar-collapsed .nav-item { padding-inline:0; justify-content:center; }
+.sidebar-collapsed .sidebar-footer { padding:12px 7px 0; }
+.main-content { min-width:0; }
+.summary-metrics { display:grid; grid-template-columns:repeat(auto-fit,minmax(155px,1fr)); gap:12px; margin-bottom:16px; }
+.metric .value-share { display:block; margin-top:3px; font-size:.64em; }
+.value-share { color:#33463c; font-weight:600; font-size:.82em; white-space:nowrap; }
+.info-wrap { position:relative; display:inline-flex; vertical-align:middle; color:#233c34; margin-inline:2px; }
+.info-dot { display:inline-grid; place-items:center; border:1px solid #708479; background:#f8fcf9; color:inherit; border-radius:50%; width:17px; height:17px; padding:0; cursor:help; font-size:11px; font-weight:700; }
+.info-tip { display:none; position:absolute; left:50%; bottom:calc(100% + 5px); transform:translateX(-50%); padding:7px 9px; width:max-content; max-width:180px; background:#23332c; color:#fff; font:400 12px/1.35 system-ui; text-align:left; border-radius:6px; z-index:4; white-space:normal; }
+.info-wrap:hover .info-tip,.info-dot:focus-visible+.info-tip,.info-dot[aria-expanded="true"]+.info-tip { display:block; }
+.center-detail-link { font:inherit; background:none; padding:0; border:0; color:inherit; text-align:left; text-decoration:underline; text-underline-offset:3px; cursor:pointer; }
+.table-scroll { overflow-x:auto; }
+.account-heading { margin-top:22px; }
+.guideline-status { min-height:1.4em; color:#345747; font-weight:600; }
+@media (max-width:720px) {
+  .sidebar,.sidebar-collapsed .sidebar { width:100%; flex-direction:row; gap:6px; padding:10px 9px; }
+  .sidebar-links { flex:1; flex-direction:row; flex-wrap:wrap; gap:5px; }
+  .sidebar .sidebar-toggle,.sidebar-collapsed .sidebar-toggle { position:static; flex:none; }
+  .sidebar .nav-item,.sidebar-collapsed .nav-item { width:auto; padding:6px 7px; }
+  .sidebar .sidebar-footer,.sidebar-collapsed .sidebar-footer { display:block; padding:0; margin:0; border:0; }
+  .sidebar-user,.sidebar-logout .nav-label { display:none; }
+  .sidebar-logout { padding:5px; }
+  .summary-metrics { grid-template-columns:repeat(auto-fit,minmax(132px,1fr)); }
+  .info-tip { transform:translateX(-65%); max-width:140px; }
+}

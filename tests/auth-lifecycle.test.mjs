@@ -15,31 +15,29 @@ function deferred(){let resolve,reject;const promise=new Promise((a,b)=>{resolve
 const snapshot=data=>({exists:()=>data!==null,data:()=>data});
 function harness(){
  const elements=new Map(),reads=[],writes=[],initializations=[];
- let observer,syncCalls=0;
+ let observer,resets=0;
  const element=id=>{if(!elements.has(id))elements.set(id,{id,style:{},textContent:'',hidden:false,dataset:{},handlers:{},children:[],addEventListener(name,fn){this.handlers[name]=fn;},replaceChildren(...children){this.children=children;this.textContent='';},classList:{contains:()=>false,toggle(){}}});return elements.get(id);};
- const shell=element('appShell'),labRoot=element('view-laboratorio'),nav=element('labNav');
+ const shell=element('appShell');
  const auth={currentUser:null};
- const sandbox={console,document:{getElementById:element,querySelectorAll:selector=>selector==='.view'?[element('view-inicio'),labRoot]:selector==='.master-only'?[element('masterNav')]:[]},
+ const sandbox={console,Event,window:{dispatchEvent(event){if(event.type==='budget-session-reset')resets++;}},document:{getElementById:element,querySelectorAll:selector=>selector==='.view'?[element('view-inicio'),element('view-detalheCentro')]:selector==='.master-only'?[element('masterNav')]:[]},
   initializeApp:()=>({}),getAuth:()=>auth,getFirestore:()=>({}),doc:(db,...parts)=>({path:parts.join('/')}),
   getDoc:ref=>{const request={path:ref.path,...deferred()};reads.push(request);return request.promise;},
   setDoc:(ref,data)=>{const request={path:ref.path,data,...deferred()};writes.push(request);return request.promise;},
   getDocFromServer:()=>{throw new Error('Unexpected asset request');},onAuthStateChanged:(auth,callback)=>{observer=callback;},
   signInWithEmailAndPassword:()=>Promise.resolve(),signOut:()=>Promise.resolve(),updatePassword:()=>Promise.resolve(),
-  createLabController:context=>({sync(){syncCalls++;const user=context.getCurrentUser();const authorized=user?.uid===OWNER.uid&&user?.email===OWNER.email;nav.hidden=!authorized;if(!authorized){labRoot.replaceChildren();labRoot.style.display='none';}},open(){}}),
   initDataAndViews:isCurrent=>initializations.push({uid:auth.currentUser?.uid,isCurrent})};
  vm.createContext(sandbox);vm.runInContext(prefix,sandbox);
- return {shell,labRoot,nav,reads,writes,initializations,element,
+ return {shell,reads,writes,initializations,element,
   emit(user){auth.currentUser=user;return observer(user);},
   read(path,index=0){return reads.filter(request=>request.path===path)[index];},
   state(){return JSON.parse(vm.runInContext('JSON.stringify({uid:currentUser?.uid||null,role:currentRole})',sandbox));},
-  get syncCalls(){return syncCalls;}};
+  get resets(){return resets;}};
 }
 
-test('A new identity immediately clears the owner laboratory before profile lookup finishes',async()=>{
+test('A new identity immediately clears budget state before profile lookup finishes',async()=>{
  const h=harness();h.emit(OWNER);h.read('users/'+OWNER.uid).resolve(snapshot({role:'master'}));await tick();
- h.labRoot.textContent='Private owner response';h.labRoot.style.display='block';assert.equal(h.shell.style.display,'flex');
- const before=h.syncCalls;h.emit(VIEWER);
- assert.ok(h.syncCalls>before);assert.equal(h.labRoot.textContent,'');assert.equal(h.labRoot.style.display,'none');assert.equal(h.nav.hidden,true);
+ const before=h.resets;h.emit(VIEWER);
+ assert.equal(h.resets,before+1);
  assert.equal(h.shell.style.display,'none');assert.deepEqual(h.state(),{uid:VIEWER.uid,role:null});
  h.read('users/'+VIEWER.uid).resolve(snapshot({role:'viewer'}));await tick();
  assert.equal(h.shell.style.display,'flex');assert.deepEqual(h.state(),{uid:VIEWER.uid,role:'viewer'});
@@ -59,7 +57,7 @@ test('An older master lookup cannot replace the new viewer session',async()=>{
 
 test('A normal existing owner login opens the app with an active generation guard',async()=>{
  const h=harness();h.emit(OWNER);h.read('users/'+OWNER.uid).resolve(snapshot({role:'master'}));await tick();
- assert.equal(h.shell.style.display,'flex');assert.deepEqual(h.state(),{uid:OWNER.uid,role:'master'});assert.equal(h.nav.hidden,false);assert.equal(h.initializations.length,1);assert.equal(h.initializations[0].isCurrent(),true);
+ assert.equal(h.shell.style.display,'flex');assert.deepEqual(h.state(),{uid:OWNER.uid,role:'master'});assert.equal(h.initializations.length,1);assert.equal(h.initializations[0].isCurrent(),true);
  h.emit(null);assert.equal(h.initializations[0].isCurrent(),false);
 });
 

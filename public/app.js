@@ -1,11 +1,11 @@
 import { readPdf } from './pdf-import.js';
-import { createLabController } from './lab-bootstrap.js';
+import { budgetPercent, executionMatches, guidelines2026, evaluateGuideline, simulateTransfer } from './archive-math.js';
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
 import {
   getAuth, onAuthStateChanged, signInWithEmailAndPassword, signOut, updatePassword
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import {
-  getFirestore, doc, getDoc, getDocFromServer, setDoc, collection, getDocs, deleteDoc
+  getFirestore, doc, getDoc, setDoc, collection, getDocs, deleteDoc, FieldPath
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
 const firebaseConfig = {
@@ -24,7 +24,6 @@ const db = getFirestore(app);
 let currentUser = null;   // { uid, email }
 let currentRole = null;   // 'master' | 'viewer'
 let authRevision = 0;
-var todayISO = new Date().toISOString().slice(0,10);
 
 // ---------- elementos ----------
 const loginScreen = document.getElementById('loginScreen');
@@ -37,22 +36,6 @@ const loginError = document.getElementById('loginError');
 const onboardMsg = document.getElementById('onboardMsg');
 const sidebarUser = document.getElementById('sidebarUser');
 const logoutBtn = document.getElementById('logoutBtn');
-const laboratory = createLabController({
-  nav: document.getElementById('labNav'),
-  root: document.getElementById('view-laboratorio'),
-  getCurrentUser: () => currentUser,
-  readAsset: async (id) => {
-    const asset = await getDocFromServer(doc(db, 'implantaLab', id));
-    if (!asset.exists()) throw new Error('Conteúdo indisponível.');
-    return asset.data();
-  },
-  getSnapshotDates: () => availableDates.slice(),
-  getSnapshot: (date) => snapshotsByDate[date],
-  centerMap: () => MAPEAMENTO_CENTROS,
-  getCategories: () => catState,
-  getAccountAlias: (name) => nomeExibicaoConta(name)
-});
-
 // ---------- login ----------
 loginBtn.addEventListener('click', function(){
   loginError.textContent = '';
@@ -80,7 +63,7 @@ onAuthStateChanged(auth, function(user){
   const revision = ++authRevision;
   currentUser = user || null;
   currentRole = null;
-  laboratory.sync();
+  window.dispatchEvent(new Event("budget-session-reset"));
   appShell.style.display = 'none';
   onboardScreen.style.display = 'none';
   loginScreen.style.display = user ? 'none' : 'flex';
@@ -113,7 +96,6 @@ onAuthStateChanged(auth, function(user){
 });
 
 function enterApp(){
-  laboratory.sync();
   loginScreen.style.display = 'none';
   onboardScreen.style.display = 'none';
   appShell.style.display = 'flex';
@@ -129,16 +111,31 @@ function enterApp(){
 }
 
 // ---------- navegação da barra lateral ----------
-document.querySelectorAll('.nav-item[data-view]').forEach(function(btn){
-  btn.addEventListener('click', function(){
-    document.querySelectorAll('.nav-item').forEach(function(b){ b.classList.remove('active'); });
-    btn.classList.add('active');
-    document.querySelectorAll('.view').forEach(function(v){ v.style.display = 'none'; });
-    document.getElementById('view-' + btn.dataset.view).style.display = 'block';
-    document.getElementById('budgetControls').hidden = !['inicio','estudos'].includes(btn.dataset.view);
-    if(btn.dataset.view==='estudos') renderStudies();
-    if(btn.dataset.view==='laboratorio') laboratory.open();
+function showView(view){
+  if (['categorias','retratos'].includes(view) && currentRole !== 'master') return;
+  document.querySelectorAll('.nav-item[data-view]').forEach(function(btn){
+    var active = btn.dataset.view === (view === 'categorias' ? 'conta' : view);
+    btn.classList.toggle('active',active);
+    if (active) btn.setAttribute('aria-current','page'); else btn.removeAttribute('aria-current');
   });
+  document.querySelectorAll('.view').forEach(function(v){ v.style.display = v.id === 'view-'+view ? 'block' : 'none'; });
+  document.getElementById('budgetControls').hidden = view !== 'inicio';
+  if (view === 'simulacoes') refreshSimulationInputs();
+}
+document.querySelectorAll('.nav-item[data-view]').forEach(btn=>btn.addEventListener('click',()=>showView(btn.dataset.view)));
+document.getElementById('openCategories').addEventListener('click',()=>showView('categorias'));
+const sidebarToggle=document.getElementById('toggleSidebar');
+function setSidebarCollapsed(collapsed){
+  appShell.classList.toggle('sidebar-collapsed',collapsed);
+  sidebarToggle.setAttribute('aria-expanded',String(!collapsed));
+  sidebarToggle.title=collapsed?'Expandir menu':'Recolher menu';
+  sidebarToggle.setAttribute('aria-label',sidebarToggle.title);
+}
+setSidebarCollapsed(localStorage.getItem('historico:sidebar-collapsed')==='1');
+sidebarToggle.addEventListener('click',()=>{
+  const collapsed=sidebarToggle.getAttribute('aria-expanded')==='true';
+  setSidebarCollapsed(collapsed);
+  localStorage.setItem('historico:sidebar-collapsed',collapsed?'1':'0');
 });
 
 // ---------- utilitários ----------
@@ -214,7 +211,7 @@ function loadCategoriasDoc(){
     return d.exists() ? d.data() : { map: {}, list: DEFAULT_CATS.slice(), colors: {} };
   });
 }
-function saveCategoriasDoc(data){ return setDoc(doc(db, 'config', 'categorias'), data); }
+function saveCategoriasDoc(data){ return setDoc(doc(db, 'config', 'categorias'), {map:data.map,list:data.list,colors:data.colors}, {mergeFields:['map','list','colors']}); }
 
 function suggestCategory(nome){
   if (/^0[2-9]\s*-/.test(nome)) return 'Comissões';
@@ -284,7 +281,7 @@ function initDataAndViews(isCurrent){
         lastCurrentSnap = dates.length ? snapshotsByDate[dates[dates.length-1]] : null;
         renderCurrent(lastCurrentSnap);
         renderCategorySummary(lastCurrentSnap);
-        laboratory.refresh();
+        refreshSimulationInputs();
       });
     });
   });
@@ -305,7 +302,9 @@ var catMultiList = document.getElementById('catMultiList');
 var balanceOrder = document.getElementById('balanceOrder');
 var balanceScope = document.getElementById('balanceScope');
 function categoryNames(){return Array.from(new Set(catState.list.concat(Object.values(catState.map)))).sort(function(a,b){return a.localeCompare(b,'pt-BR');});}
-document.getElementById('filterClear').addEventListener('click',function(){selectedCategories=categoryNames();filterBusca.value='';balanceOrder.value='desc';balanceScope.value='all';renderCatMultiList();refreshFilteredViews();});
+const executionStage=document.getElementById('executionStage'),executionMin=document.getElementById('executionMin'),executionMax=document.getElementById('executionMax');
+[executionStage,executionMin,executionMax].forEach(el=>el.addEventListener('input',refreshFilteredViews));
+document.getElementById('filterClear').addEventListener('click',function(){selectedCategories=categoryNames();filterBusca.value='';balanceOrder.value='desc';balanceScope.value='all';executionStage.value='pagamento';executionMin.value=executionMax.value='';renderCatMultiList();refreshFilteredViews();});
 filterBusca.addEventListener('input',refreshFilteredViews);
 balanceOrder.addEventListener('change',refreshFilteredViews);balanceScope.addEventListener('change',refreshFilteredViews);
 document.getElementById('catMultiAll').addEventListener('click',function(){selectedCategories=categoryNames();renderCatMultiList();refreshFilteredViews();});
@@ -321,7 +320,7 @@ function renderCatMultiList(){
 function updateCatMultiBtnLabel(){document.getElementById('categorySelectionStatus').textContent=(selectedCategories || categoryNames()).length+' de '+categoryNames().length+' categorias ligadas';}
 function passesBalance(r){return balanceScope.value==='all'||(balanceScope.value==='positive'&&r.saldoOrc>0.005)||(balanceScope.value==='negative'&&r.saldoOrc< -0.005)||(balanceScope.value==='zero'&&Math.abs(r.saldoOrc)<=0.005);}
 function compareBudgetRows(a,b){return (balanceOrder.value==='name'?0:(balanceOrder.value==='asc'?a.saldoOrc-b.saldoOrc:b.saldoOrc-a.saldoOrc)) || a.centro.localeCompare(b.centro,'pt-BR');}
-function visibleRows(snap){return rowsFromSnapshot(snap).filter(function(r){return passesFilter(r.centro)&&passesBalance(r);}).sort(compareBudgetRows);}
+function visibleRows(snap){return rowsFromSnapshot(snap).filter(function(r){return passesFilter(r.centro)&&passesBalance(r)&&executionMatches(r,executionStage.value,executionMin.value,executionMax.value);}).sort(compareBudgetRows);}
 
 function passesFilter(centro){
   if (selectedCategories !== null){
@@ -333,7 +332,10 @@ function passesFilter(centro){
   return true;
 }
 function refreshFilteredViews(){
-  if (lastCurrentSnap){ renderCurrent(lastCurrentSnap); renderCategorySummary(lastCurrentSnap); renderStudies(); }
+  const invalid=executionMin.validity.badInput || executionMax.validity.badInput ||
+    (executionMin.value !== '' && executionMax.value !== '' && Number(executionMin.value)>Number(executionMax.value));
+  document.getElementById('executionNote').textContent=invalid?'Informe uma faixa válida: o mínimo não pode ser maior que o máximo.':'';
+  if (lastCurrentSnap){ renderCurrent(lastCurrentSnap); renderCategorySummary(lastCurrentSnap); }
 }
 
 // ---------- categorias (tabela + cores) ----------
@@ -400,101 +402,91 @@ function renderCatTable(){
 
 // ---------- situação atual ----------
 var currentCard = document.getElementById('currentCard');
-function renderCurrent(snap){
-  var todasRows = rowsFromSnapshot(snap);
-  if (!todasRows.length){ currentCard.innerHTML = '<p class="muted">Nenhum retrato salvo ainda.</p>'; return; }
-  var rows = visibleRows(snap);
-  var tot = {orcado:0,empenho:0,liquidacao:0,pagamento:0,saldoOrc:0,saldoLiq:0,saldoPagar:0};
-  rows.forEach(function(r){ tot.orcado+=r.orcado; tot.empenho+=r.empenho; tot.liquidacao+=r.liquidacao; tot.pagamento+=r.pagamento; tot.saldoOrc+=r.saldoOrc; tot.saldoLiq+=r.saldoLiq; tot.saldoPagar+=r.saldoPagar; });
-  var pct = tot.orcado ? (tot.pagamento/tot.orcado*100) : 0;
-  var html = '<p class="muted" style="margin:0 0 12px;">Referente a ' + fmtDate(snap.date) + ' · ' + rows.length + ' de ' + todasRows.length + ' centros exibidos</p>';
-  if (!snap.origem || snap.origem.coluna !== 'na_data' || snap.origem.parserVersion < 3) html += '<p class="import-warning">Este retrato foi salvo com uma versão anterior. Reimporte o relatório para aplicar a leitura exclusiva de Na Data.</p>';
-  if (snap.origem) html += '<p class="source-note">Fonte: '+escHtml(snap.origem.formato || 'Excel')+' · coluna Na Data · '+escHtml(snap.origem.arquivo || 'relatório SISCONT')+'</p>';
-  html += '<div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(160px,1fr)); gap:12px; margin-bottom:18px;">';
-  html += '<div class="metric"><div class="label">Orçado total</div><div class="value">'+fmt(tot.orcado)+'</div></div>';
-  html += '<div class="metric"><div class="label">Pago até aqui</div><div class="value">'+fmt(tot.pagamento)+'</div></div>';
-  html += '<div class="metric blue"><div class="label">Saldo de orçamento</div><div class="value">'+fmt(tot.saldoOrc)+'</div></div>';
-  html += '<div class="metric orange"><div class="label">% executado</div><div class="value">'+pct.toFixed(2)+'%</div></div></div>';
-  if (!rows.length){ html += '<p class="muted">Nenhum centro de custo corresponde ao filtro atual.</p>'; currentCard.innerHTML = html; return; }
-
-  // ----- visão geral consolidada da seleção atual (mesmas somas e fórmulas dos cartões) -----
-  var todasSelecionadas = (selectedCategories === null || selectedCategories.length === categoryNames().length);
-  var buscaAtiva = filterBusca.value.trim();
-  var rotuloSelecao = todasSelecionadas ? 'Todas as categorias' : selectedCategories.map(escHtml).join(' + ');
-  if (buscaAtiva) rotuloSelecao += ' · busca: "' + escHtml(buscaAtiva) + '"';
-  var gPctEmp = tot.orcado ? (tot.empenho / tot.orcado * 100) : 0;
-  var gPctLiq = tot.orcado ? (tot.liquidacao / tot.orcado * 100) : 0;
-  var gPctPag = tot.orcado ? (tot.pagamento / tot.orcado * 100) : 0;
-  html += '<div class="cc-geral">';
-  html += '<div class="cc-name">Visão geral</div>';
-  html += '<div class="cc-cat">'+rotuloSelecao+' · '+rows.length+' centro(s) de custo</div>';
-  html += '<div class="cc-orcado">Orçado: <strong>'+fmt(tot.orcado)+'</strong></div>';
-  html += '<div class="geral-bars">';
-  html += '<div><div class="pbar-row"><span>Empenhado</span><span>'+fmt(tot.empenho)+' · '+gPctEmp.toFixed(1)+'%</span></div><div class="pbar"><div class="pbar-fill empenho" style="width:'+Math.min(gPctEmp,100)+'%;"></div></div></div>';
-  html += '<div><div class="pbar-row"><span>Liquidado</span><span>'+fmt(tot.liquidacao)+' · '+gPctLiq.toFixed(1)+'%</span></div><div class="pbar"><div class="pbar-fill liquidado" style="width:'+Math.min(gPctLiq,100)+'%;"></div></div></div>';
-  html += '<div><div class="pbar-row"><span>Pago</span><span>'+fmt(tot.pagamento)+' · '+gPctPag.toFixed(1)+'%</span></div><div class="pbar"><div class="pbar-fill pago" style="width:'+Math.min(gPctPag,100)+'%;"></div></div></div>';
-  html += '</div>';
-  html += '<div class="cc-saldos">';
-  html += '<div class="cc-saldo-box"><div class="cc-saldo-label">Saldo do orçamento</div><div class="cc-saldo-value">'+fmt(tot.saldoOrc)+'</div></div>';
-  html += '<div class="cc-saldo-box"><div class="cc-saldo-label">Saldo a liquidar</div><div class="cc-saldo-value">'+fmt(tot.saldoLiq)+'</div></div>';
-  html += '<div class="cc-saldo-box"><div class="cc-saldo-label">Saldo a pagar</div><div class="cc-saldo-value">'+fmt(tot.saldoPagar)+'</div></div>';
-  html += '</div></div>';
-
-  html += '<div class="cc-grid">';
-  rows.forEach(function(r){
-    var pctEmp = r.orcado ? (r.empenho / r.orcado * 100) : 0;
-    var pctLiq = r.orcado ? (r.liquidacao / r.orcado * 100) : 0;
-    var pctPag = r.orcado ? (r.pagamento / r.orcado * 100) : 0;
-    var cardColor = safeHexColor(catState.colors && catState.colors[catState.map[r.centro]], '');
-    html += '<div class="cc-card"' + (cardColor ? ' style="background:'+cardColor+';"' : '') + '>';
-    html += '<div class="cc-name">'+escHtml(r.centro)+'</div>';
-    html += '<div class="cc-cat">'+escHtml(catState.map[r.centro]||'sem categoria')+'</div>';
-    html += '<div class="cc-orcado">Orçado: <strong>'+fmt(r.orcado)+'</strong></div>';
-    html += '<div class="pbar-row"><span>Empenhado</span><span>'+fmt(r.empenho)+' · '+pctEmp.toFixed(1)+'%</span></div>';
-    html += '<div class="pbar"><div class="pbar-fill empenho'+(pctEmp>100?' over':'')+'" style="width:'+Math.min(pctEmp,100)+'%;"></div></div>';
-    html += '<div class="pbar-row"><span>Liquidado</span><span>'+fmt(r.liquidacao)+' · '+pctLiq.toFixed(1)+'%</span></div>';
-    html += '<div class="pbar"><div class="pbar-fill liquidado'+(pctLiq>100?' over':'')+'" style="width:'+Math.min(pctLiq,100)+'%;"></div></div>';
-    html += '<div class="pbar-row"><span>Pago</span><span>'+fmt(r.pagamento)+' · '+pctPag.toFixed(1)+'%</span></div>';
-    html += '<div class="pbar"><div class="pbar-fill pago'+(pctPag>100?' over':'')+'" style="width:'+Math.min(pctPag,100)+'%;"></div></div>';
-    html += '<div class="cc-saldos">';
-    html += '<div class="cc-saldo-box"><div class="cc-saldo-label">Saldo do orçamento</div><div class="cc-saldo-value">'+fmt(r.saldoOrc)+'</div></div>';
-    html += '<div class="cc-saldo-box"><div class="cc-saldo-label">Saldo a liquidar</div><div class="cc-saldo-value">'+fmt(r.saldoLiq)+'</div></div>';
-    html += '<div class="cc-saldo-box"><div class="cc-saldo-label">Saldo a pagar</div><div class="cc-saldo-value">'+fmt(r.saldoPagar)+'</div></div>';
-    html += '</div></div>';
-  });
-  html += '</div>';
-  currentCard.innerHTML = html;
-
-  var cardEls = currentCard.querySelectorAll('.cc-card');
-  cardEls.forEach(function(el, idx){
-    el.classList.add('clickable');
-    el.title = 'Ver contas contábeis deste centro de custo';
-    el.addEventListener('click', function(){ openDetalheCentro(rows[idx].centro, snap.date); });
-  });
+function totalBudget(rows){
+  return rows.reduce((sum,row)=>{
+    for (const k of Object.keys(sum)) sum[k]+=row[k];
+    return sum;
+  },{orcado:0,empenho:0,liquidacao:0,pagamento:0,saldoOrc:0,saldoLiq:0,saldoPagar:0});
 }
-
+const metricHelp={
+  orcado:'Dotação vigente na referência: saldo desbloqueado mais empenhado.',
+  empenho:'Valor já comprometido por empenhos. O percentual de execução divide pelo orçado do mesmo recorte.',
+  liquidacao:'Valor cujo direito do credor foi reconhecido. O percentual divide pelo orçado do mesmo recorte.',
+  pagamento:'Valor pago até a data do retrato. O percentual divide pelo orçado do mesmo recorte.',
+  saldoOrc:'Saldo orçamentário desbloqueado na coluna Na Data.',
+  saldoLiq:'Empenhado menos liquidado.',
+  saldoPagar:'Liquidado menos pago.'
+};
+const metricLabels={orcado:'Orçado',empenho:'Empenhado',liquidacao:'Liquidado',pagamento:'Pago',saldoOrc:'Saldo do orçamento',saldoLiq:'Saldo a liquidar',saldoPagar:'Saldo a pagar'};
+function info(message){
+  return '<span class="info-wrap"><button type="button" class="info-dot" aria-label="'+escHtml(message)+'" aria-expanded="false">?</button><span class="info-tip" aria-hidden="true">'+escHtml(message)+'</span></span>';
+}
+function displayPct(value,base){
+  const pct=budgetPercent(value,base);
+  return pct===null?'—':pct.toLocaleString('pt-BR',{minimumFractionDigits:1,maximumFractionDigits:2})+'%';
+}
+function withShare(value,base,label=''){
+  return fmt(value)+' <small class="value-share">'+displayPct(value,base)+(label?' '+label:'')+'</small>';
+}
+function metricCard(label,value,base,explanation,shareLabel){
+  return '<div class="metric"><div class="label">'+label+' '+info(explanation)+'</div><div class="value">'+withShare(value,base,shareLabel)+'</div></div>';
+}
+function rowMetrics(row,parentBudget,parentLabel){
+  const dotacao=metricLabels.orcado+' '+info(metricHelp.orcado+' A participação é calculada sobre o orçado '+parentLabel+'.');
+  return '<div class="cc-orcado">'+dotacao+': <strong>'+withShare(row.orcado,parentBudget,parentLabel)+'</strong></div>'+
+    ['empenho','liquidacao','pagamento'].map(key=>{
+      const p=budgetPercent(row[key],row.orcado);
+      return '<div class="pbar-row"><span>'+metricLabels[key]+' '+info(metricHelp[key])+'</span><span>'+withShare(row[key],row.orcado)+'</span></div>'+
+        '<div class="pbar"><div class="pbar-fill '+({empenho:'empenho',liquidacao:'liquidado',pagamento:'pago'}[key])+(p>100?' over':'')+'" style="width:'+Math.min(100,Math.max(0,p??0))+'%"></div></div>';
+    }).join('')+
+    '<div class="cc-saldos">'+['saldoOrc','saldoLiq','saldoPagar'].map(k=>'<div class="cc-saldo-box"><div class="cc-saldo-label">'+metricLabels[k]+' '+info(metricHelp[k]+' O percentual é sobre a dotação do próprio recorte.')+'</div><div class="cc-saldo-value">'+withShare(row[k],row.orcado)+'</div></div>').join('')+'</div>';
+}
+function centerKey(name){return /^\d+\s*-/.test(name)?name.split(/\s*-/)[0]:name;}
+function ownerFor(center){
+  const owners=catState.responsaveis;
+  const key=centerKey(center);
+  return owners && Object.hasOwn(owners,key) ? owners[key] : '';
+}
+function renderCurrent(snap){
+  const all=rowsFromSnapshot(snap);
+  if (!all.length){ currentCard.innerHTML='<p class="muted">Nenhum retrato salvo ainda.</p>'; return; }
+  const rows=visibleRows(snap), global=totalBudget(all), selected=totalBudget(rows);
+  let html='<p class="source-note">Posição de '+fmtDate(snap.date)+' · '+rows.length+' de '+all.length+' centros exibidos'+(snap.origem?.arquivo?' · '+escHtml(snap.origem.arquivo):'')+'</p>';
+  if(!snap.origem||snap.origem.coluna!=='na_data'||snap.origem.parserVersion<3) html+='<p class="import-warning">Retrato de versão anterior; confira na fonte a coluna Na Data.</p>';
+  html+='<div class="summary-metrics">'+metricCard('Orçado global',global.orcado,global.orcado,'Soma de todos os centros no retrato, sem filtros.','do global')+
+    metricCard('Orçado da seleção',selected.orcado,global.orcado,'Orçado da seleção dividido pelo orçado global da mesma data.','do global')+
+    metricCard('Pago na seleção',selected.pagamento,selected.orcado,metricHelp.pagamento,'da seleção')+
+    metricCard('Saldo na seleção',selected.saldoOrc,selected.orcado,metricHelp.saldoOrc,'da seleção')+'</div>';
+  if (!rows.length){currentCard.innerHTML=html+'<p class="muted">Nenhum centro atende aos filtros.</p>';return;}
+  html+='<div class="cc-geral"><h3>Visão geral da seleção</h3>'+rowMetrics(selected,global.orcado,'do global')+'</div><div class="cc-grid">'+
+    rows.map((row,i)=>{
+      const color=safeHexColor(catState.colors?.[catState.map[row.centro]],'');
+      return '<article class="cc-card"'+(color?' style="background:'+color+';"':'')+'>'+
+        '<h3 class="cc-name"><button type="button" class="center-detail-link" data-center-index="'+i+'">'+escHtml(row.centro)+'</button></h3>'+
+        '<p class="cc-cat">'+escHtml(catState.map[row.centro]||'Sem categoria')+' · Responsável: '+escHtml(ownerFor(row.centro)||'Não informado')+'</p>'+
+        rowMetrics(row,global.orcado,'do global')+'</article>';
+    }).join('')+'</div>';
+  currentCard.innerHTML=html;
+  currentCard.querySelectorAll('[data-center-index]').forEach(btn=>btn.addEventListener('click',()=>openDetalheCentro(rows[Number(btn.dataset.centerIndex)].centro,snap.date)));
+}
 // ---------- resumo por categoria ----------
 var categorySummaryCard = document.getElementById('categorySummaryCard');
 function renderCategorySummary(snap){
-  var todasRows = rowsFromSnapshot(snap);
-  if (!todasRows.length){ categorySummaryCard.innerHTML = '<p class="muted">Nenhum retrato salvo ainda.</p>'; return; }
-  var busca = stripAccents(filterBusca.value.trim());
-  var rows = visibleRows(snap);
-  var byCat = {};
-  rows.forEach(function(r){
-    var cat = catState.map[r.centro] || 'Sem categoria';
-    if (!byCat[cat]) byCat[cat] = {orcado:0,empenho:0,liquidacao:0,pagamento:0,saldoOrc:0,saldoLiq:0,saldoPagar:0,n:0};
-    byCat[cat].orcado+=r.orcado; byCat[cat].empenho+=r.empenho; byCat[cat].liquidacao+=r.liquidacao; byCat[cat].pagamento+=r.pagamento;
-    byCat[cat].saldoOrc+=r.saldoOrc; byCat[cat].saldoLiq+=r.saldoLiq; byCat[cat].saldoPagar+=r.saldoPagar; byCat[cat].n+=1;
-  });
-  var cats = Object.keys(byCat).sort(function(a,b){return balanceOrder.value==='name'?a.localeCompare(b,'pt-BR'):(balanceOrder.value==='asc'?byCat[a].saldoOrc-byCat[b].saldoOrc:byCat[b].saldoOrc-byCat[a].saldoOrc)||a.localeCompare(b,'pt-BR');});
-  var html = '<div style="overflow-x:auto;"><table><thead><tr><th>Categoria</th><th>Centros</th><th>Orçado</th><th>Empenhado</th><th>Liquidado</th><th>Pago</th><th>Saldo orçamento</th><th>Saldo a liquidar</th><th>Saldo a pagar</th><th>% executado</th></tr></thead><tbody>';
-  cats.forEach(function(cat){
-    var c = byCat[cat]; var pct = c.orcado ? (c.pagamento/c.orcado*100) : 0;
-    html += '<tr><td>'+escHtml(cat)+'</td><td>'+c.n+'</td><td>'+fmt(c.orcado)+'</td><td>'+fmt(c.empenho)+'</td><td>'+fmt(c.liquidacao)+'</td><td>'+fmt(c.pagamento)+'</td><td>'+fmt(c.saldoOrc)+'</td><td>'+fmt(c.saldoLiq)+'</td><td>'+fmt(c.saldoPagar)+'</td><td>'+pct.toFixed(2)+'%</td></tr>';
-  });
-  html += '</tbody></table></div>';
-  categorySummaryCard.innerHTML = html;
+  const all=rowsFromSnapshot(snap);
+  if (!all.length){categorySummaryCard.innerHTML='<p class="muted">Nenhum retrato salvo ainda.</p>';return;}
+  const byCat=new Map(), global=totalBudget(all);
+  for(const row of visibleRows(snap)){
+    const key=catState.map[row.centro]||'Sem categoria';
+    if(!byCat.has(key)) byCat.set(key,[]);
+    byCat.get(key).push(row);
+  }
+  const totals=[...byCat].map(([key,rows])=>({key,n:rows.length,...totalBudget(rows)}));
+  totals.sort((a,b)=>(balanceOrder.value==='name'?0:(balanceOrder.value==='asc'?a.saldoOrc-b.saldoOrc:b.saldoOrc-a.saldoOrc))||a.key.localeCompare(b.key,'pt-BR'));
+  categorySummaryCard.innerHTML='<p class="source-note">Orçado: participação no global. Demais valores: percentual da dotação da categoria na seleção.</p>'+
+    '<div class="table-scroll"><table><thead><tr><th>Categoria</th><th>Centros</th>'+
+    Object.keys(metricLabels).map(k=>'<th>'+metricLabels[k]+' '+info(metricHelp[k])+'</th>').join('')+'</tr></thead><tbody>'+
+    totals.map(row=>'<tr><td>'+escHtml(row.key)+'</td><td>'+row.n+'</td>'+
+      Object.keys(metricLabels).map(k=>'<td>'+withShare(row[k],k==='orcado'?global.orcado:row.orcado)+'</td>').join('')+'</tr>').join('')+'</tbody></table></div>';
 }
 
 // ---------- retratos (upload) — só master ----------
@@ -773,7 +765,7 @@ function selectReference(date){
   referenceHeading.textContent=fmtDate(date);referenceMonth.value=date.slice(0,7);
   referenceDate.replaceChildren();
   availableDates.filter(function(d){return d.slice(0,7)===date.slice(0,7);}).forEach(function(d){var o=new Option(fmtDate(d),d);referenceDate.add(o);});referenceDate.value=date;
-  lastCurrentSnap=snapshotsByDate[date];renderCurrent(lastCurrentSnap);renderCategorySummary(lastCurrentSnap);syncStudyDates(date);renderStudies();
+  lastCurrentSnap=snapshotsByDate[date];refreshFilteredViews();refreshSimulationInputs();
 }
 function setupDateSlider(dates, snaps){
   availableDates=dates;snapshotsByDate={};snaps.forEach(function(s,i){snapshotsByDate[dates[i]]=s;});
@@ -786,20 +778,6 @@ dateSlider.addEventListener('input',function(){selectReference(availableDates[Nu
 referenceDate.addEventListener('change',function(){selectReference(referenceDate.value);});
 referenceMonth.addEventListener('change',function(){var dates=availableDates.filter(function(d){return d.slice(0,7)===referenceMonth.value;});if(dates.length)selectReference(dates[dates.length-1]);});
 
-// ---------- backup ----------
-var exportBtn = document.getElementById('exportBtn');
-if (exportBtn) exportBtn.addEventListener('click', function(){
-  listSnapshotDates().then(function(dates){
-    Promise.all(dates.map(loadSnapshot)).then(function(snaps){
-      var backup = { exportedAt: new Date().toISOString(), snapshots: snaps, categorias: catState.map, category_list: catState.list };
-      var blob = new Blob([JSON.stringify(backup, null, 2)], {type:'application/json;charset=utf-8;'});
-      var url = URL.createObjectURL(blob); var a = document.createElement('a');
-      a.href=url; a.download='backup_historico_orcamentario_'+todayISO+'.json';
-      document.body.appendChild(a); a.click(); document.body.removeChild(a); URL.revokeObjectURL(url);
-    });
-  });
-});
-
 // ---------- detalhe por conta contábil (aberto ao clicar num centro de custo) ----------
 var viewDetalheCentro = document.getElementById('view-detalheCentro');
 var detalheVoltarBtn = document.getElementById('detalheVoltarBtn');
@@ -808,85 +786,68 @@ var detalheCentroData = document.getElementById('detalheCentroData');
 var detalheCentroCard = document.getElementById('detalheCentroCard');
 var viewAntesDoDetalhe = 'inicio';
 
-function openDetalheCentro(centro, date){
-  var navAtivo = document.querySelector('.nav-item.active');
-  viewAntesDoDetalhe = navAtivo ? navAtivo.dataset.view : 'inicio';
-  document.querySelectorAll('.view').forEach(function(v){ v.style.display = 'none'; });
-  viewDetalheCentro.style.display = 'block';
-  document.getElementById('budgetControls').hidden=true;
-  detalheCentroTitulo.textContent = centro;
-  detalheCentroData.textContent = 'Referente a ' + fmtDate(date);
-  detalheCentroCard.innerHTML = '<p class="muted">Carregando...</p>';
-  loadSnapshot(date).then(function(det){
-    if (!det || !det.centros || !det.centros[centro]){
-      detalheCentroCard.innerHTML = '<p class="muted">Sem detalhamento por conta contábil para essa data. Suba o relatório bruto do SISCONT na tela "Retratos (upload)".</p>';
-      return;
-    }
-    renderDetalheCentro(det.centros[centro]);
-  }).catch(function(err){
-    detalheCentroCard.innerHTML = '<p class="muted">Erro ao carregar: ' + escHtml(err.message) + '</p>';
+function openDetalheCentro(centro,date){
+  viewAntesDoDetalhe='inicio';
+  showView('detalheCentro');
+  detalheCentroTitulo.textContent=centro;
+  detalheCentroData.textContent='Referente a '+fmtDate(date);
+  const snap=snapshotsByDate[date];
+  const bloco=snap?.centros?.[centro];
+  renderCenterOwner(centro);
+  if(!bloco){detalheCentroCard.innerHTML='<p class="muted">Não há detalhamento por conta para essa data.</p>';return;}
+  renderDetalheCentro(bloco,totalBudget(rowsFromSnapshot(snap)).orcado);
+}
+detalheVoltarBtn.addEventListener('click',()=>showView(viewAntesDoDetalhe));
+function fromSubtotal(v){
+  return {orcado:v.Orc_Desbloq+v.Empenhado,empenho:v.Empenhado,liquidacao:v.Liquidado,pagamento:v.Pago,
+    saldoOrc:v.Orc_Desbloq,saldoLiq:v.Empenhado-v.Liquidado,saldoPagar:v.Liquidado-v.Pago};
+}
+function renderCenterOwner(centro){
+  const box=document.getElementById('centerOwner');
+  const name=ownerFor(centro);
+  if(currentRole!=='master'){box.textContent='Responsável: '+(name||'Não informado');return;}
+  box.innerHTML='<form class="filter-fields"><label>Responsável pelo centro<input maxlength="120" placeholder="Ainda não informado" /></label><button type="submit" class="btn">Salvar responsável</button></form><p class="source-note" role="status"></p>';
+  const form=box.querySelector('form'),input=box.querySelector('input'),status=box.querySelector('p'),save=box.querySelector('button');
+  input.value=name;
+  form.addEventListener('submit',async e=>{
+    e.preventDefault();
+    if(currentRole!=='master'||save.disabled)return;
+    const key=centerKey(centro),value=input.value.trim(),revision=authRevision;
+    save.disabled=true;
+    try{
+      await setDoc(doc(db,'config','categorias'),{responsaveis:{[key]:value}},
+        {mergeFields:[new FieldPath('responsaveis',key)]});
+      if(revision!==authRevision)return;
+      catState.responsaveis={...catState.responsaveis,[key]:value};
+      status.textContent='Responsável salvo.';
+      refreshFilteredViews();
+    }catch{status.textContent='Não foi possível salvar. Tente novamente.';}
+    finally{save.disabled=false;}
   });
 }
-
-if (detalheVoltarBtn) detalheVoltarBtn.addEventListener('click', function(){
-  viewDetalheCentro.style.display = 'none';
-  document.getElementById('view-' + viewAntesDoDetalhe).style.display = 'block';
-  document.getElementById('budgetControls').hidden=!['inicio','estudos'].includes(viewAntesDoDetalhe);
-});
-
-function renderDetalheCentro(bloco){
-  var contas = Object.keys(bloco.contas).sort(function(a,b){ return nomeExibicaoConta(a).localeCompare(nomeExibicaoConta(b)); });
-  var orcadoTotal = bloco.subtotal.Orc_Desbloq + bloco.subtotal.Empenhado;
-  var html = '<div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(160px,1fr)); gap:12px; margin-bottom:20px;">';
-  html += '<div class="metric"><div class="label">Orçado</div><div class="value">'+fmt(orcadoTotal)+'</div></div>';
-  html += '<div class="metric"><div class="label">Empenhado</div><div class="value">'+fmt(bloco.subtotal.Empenhado)+'</div></div>';
-  html += '<div class="metric"><div class="label">Liquidado</div><div class="value">'+fmt(bloco.subtotal.Liquidado)+'</div></div>';
-  html += '<div class="metric orange"><div class="label">Pago</div><div class="value">'+fmt(bloco.subtotal.Pago)+'</div></div></div>';
-
-  contas.forEach(function(conta){
-    var v = bloco.contas[conta];
-    var orcado = v.Orc_Desbloq + v.Empenhado;
-    var saldoOrc = v.Orc_Desbloq;
-    var saldoLiq = v.Empenhado - v.Liquidado;
-    var saldoPagar = v.Liquidado - v.Pago;
-    var pctEmp = orcado ? (v.Empenhado / orcado * 100) : 0;
-    var pctLiq = orcado ? (v.Liquidado / orcado * 100) : 0;
-    var pctPag = orcado ? (v.Pago / orcado * 100) : 0;
-    var contaCodificada = encodeURIComponent(conta);
-    html += '<div class="conta-row">';
-    html += '<div class="conta-row-head"><span class="conta-nome" title="'+escHtml(conta)+'">'+escHtml(nomeExibicaoConta(conta))+'</span>';
-    if (currentRole === 'master'){ html += '<button class="conta-edit-btn" data-conta="'+escHtml(contaCodificada)+'">✎ apelido</button>'; }
-    html += '</div>';
-    html += '<div class="cc-orcado">Orçado: <strong>'+fmt(orcado)+'</strong></div>';
-    html += '<div class="pbar-row"><span>Empenhado</span><span>'+fmt(v.Empenhado)+' · '+pctEmp.toFixed(1)+'%</span></div>';
-    html += '<div class="pbar"><div class="pbar-fill empenho'+(pctEmp>100?' over':'')+'" style="width:'+Math.min(pctEmp,100)+'%;"></div></div>';
-    html += '<div class="pbar-row"><span>Liquidado</span><span>'+fmt(v.Liquidado)+' · '+pctLiq.toFixed(1)+'%</span></div>';
-    html += '<div class="pbar"><div class="pbar-fill liquidado'+(pctLiq>100?' over':'')+'" style="width:'+Math.min(pctLiq,100)+'%;"></div></div>';
-    html += '<div class="pbar-row"><span>Pago</span><span>'+fmt(v.Pago)+' · '+pctPag.toFixed(1)+'%</span></div>';
-    html += '<div class="pbar"><div class="pbar-fill pago'+(pctPag>100?' over':'')+'" style="width:'+Math.min(pctPag,100)+'%;"></div></div>';
-    html += '<div class="cc-saldos">';
-    html += '<div class="cc-saldo-box"><div class="cc-saldo-label">Saldo do orçamento</div><div class="cc-saldo-value">'+fmt(saldoOrc)+'</div></div>';
-    html += '<div class="cc-saldo-box"><div class="cc-saldo-label">Saldo a liquidar</div><div class="cc-saldo-value">'+fmt(saldoLiq)+'</div></div>';
-    html += '<div class="cc-saldo-box"><div class="cc-saldo-label">Saldo a pagar</div><div class="cc-saldo-value">'+fmt(saldoPagar)+'</div></div>';
-    html += '</div></div>';
-  });
-
-  detalheCentroCard.innerHTML = html;
-
-  if (currentRole === 'master'){
-    detalheCentroCard.querySelectorAll('.conta-edit-btn').forEach(function(btn){
-      btn.addEventListener('click', function(){
-        var conta = decodeURIComponent(btn.dataset.conta);
-        var atual = (apelidosState.map && apelidosState.map[conta]) || '';
-        var novo = window.prompt('Apelido para exibir no lugar de:\n' + conta, atual);
-        if (novo === null) return; // cancelou
-        if (!apelidosState.map) apelidosState.map = {};
-        if (novo.trim()) apelidosState.map[conta] = novo.trim();
-        else delete apelidosState.map[conta];
-        saveApelidosDoc(apelidosState).then(function(){ renderDetalheCentro(bloco); });
-      });
-    });
+function renderDetalheCentro(bloco,global){
+  const subtotal=fromSubtotal(bloco.subtotal);
+  let html=rowMetrics(subtotal,global,'do global');
+  html+='<h3 class="account-heading">Contas contábeis</h3><p class="source-note">O orçado de cada conta é comparado com o orçado do centro. As etapas e os saldos são comparados com o orçado da própria conta.</p>';
+  for(const conta of Object.keys(bloco.contas||{}).sort((a,b)=>nomeExibicaoConta(a).localeCompare(nomeExibicaoConta(b),'pt-BR'))){
+    html+='<article class="conta-row"><div class="conta-row-head"><strong class="conta-nome" title="'+escHtml(conta)+'">'+escHtml(nomeExibicaoConta(conta))+'</strong>'+
+      (currentRole==='master'?'<button type="button" class="conta-edit-btn" data-conta="'+escHtml(encodeURIComponent(conta))+'">Editar apelido</button>':'')+
+      '</div>'+rowMetrics(fromSubtotal(bloco.contas[conta]),subtotal.orcado,'do centro')+'</article>';
   }
+  detalheCentroCard.innerHTML=html;
+  if(currentRole==='master') detalheCentroCard.querySelectorAll('.conta-edit-btn').forEach(btn=>{
+    btn.addEventListener('click',async ()=>{
+      if(currentRole!=='master')return;
+      const conta=decodeURIComponent(btn.dataset.conta),now=apelidosState.map[conta]||'';
+      const novo=window.prompt('Apelido para '+conta,now);
+      if(novo===null)return;
+      const next={...apelidosState,map:{...apelidosState.map}};
+      if(novo.trim())next.map[conta]=novo.trim();else delete next.map[conta];
+      const revision=authRevision;
+      try{await saveApelidosDoc(next);if(revision===authRevision){apelidosState=next;renderDetalheCentro(bloco,global);}}
+      catch{window.alert('Não foi possível salvar o apelido.');}
+    });
+  });
 }
 
 // ---------- minha conta ----------
@@ -902,33 +863,110 @@ document.getElementById('changePasswordBtn').addEventListener('click', function(
   });
 });
 
-// Estudos calculados a partir dos retratos existentes, sem alterar documentos.
-var studyFrom=document.getElementById('studyFrom'),studyTo=document.getElementById('studyTo');
-function syncStudyDates(date){
-  var previous=studyFrom.value;studyFrom.replaceChildren();studyTo.replaceChildren();
-  availableDates.filter(function(d){return d.slice(0,4)===date.slice(0,4);}).forEach(function(d){studyFrom.add(new Option(fmtDate(d),d));studyTo.add(new Option(fmtDate(d),d));});
-  if(availableDates.includes(previous)&&previous.slice(0,4)===date.slice(0,4))studyFrom.value=previous;studyTo.value=date;
+// Informações curtas, disponíveis com mouse, teclado ou toque.
+document.addEventListener('click',event=>{
+  const trigger=event.target.closest('.info-dot');
+  const next=trigger?.getAttribute('aria-expanded')==='false';
+  document.querySelectorAll('.info-dot[aria-expanded="true"]').forEach(el=>el.setAttribute('aria-expanded','false'));
+  if(next)trigger.setAttribute('aria-expanded','true');
+});
+document.addEventListener('keydown',event=>{
+  if(event.key==='Escape')document.querySelectorAll('.info-dot').forEach(el=>el.setAttribute('aria-expanded','false'));
+});
+
+const guidelineSelect=document.getElementById('guidelineSelect'),guidelineType=document.getElementById('guidelineType');
+const guidelineResults=document.getElementById('guidelineResults');
+const formBases=new Map(),formValues=new Map();
+const hintWords={
+  fiscalizacao:['fiscaliz'],athis:['athis','habitacao'],capacitacao:['capacitacao','treinamento'],
+  pessoal:['salarios','encargos','vencimentos','remuneracao'],reserva:['reserva de contingencia'],
+  parcerias:['parceria','fomento','convenio','cooperacao']
+};
+guidelines2026.forEach(rule=>guidelineSelect.add(new Option(rule.name,rule.id)));
+function renderGuidelines(){
+  const reference=lastCurrentSnap?.date;
+  document.getElementById('guidelineDate').textContent=reference?'Centros sugeridos no retrato de '+fmtDate(reference)+'.':'Sem retrato para sugerir centros.';
+  const rules=guidelines2026.filter(rule=>!guidelineSelect.value||rule.id===guidelineSelect.value);
+  guidelineResults.innerHTML=rules.map(rule=>{
+    const suggestions=rowsFromSnapshot(lastCurrentSnap).filter(r=>hintWords[rule.id].some(w=>stripAccents(r.centro).includes(w)));
+    const labels=suggestions.map(x=>escHtml(x.centro));
+    return '<article class="card" data-rule="'+rule.id+'"><h3>'+rule.name+' · '+(rule.kind==='min'?'mínimo':'máximo')+' de '+rule.limit+'% '+info(rule.note)+'</h3>'+
+      '<div class="filter-fields"><label>'+rule.base+' (R$)<input type="number" min="0.01" step="0.01" data-base /></label>'+
+      '<label>Valor elegível conferido (R$)<input type="number" min="0" step="0.01" data-eligible /></label></div>'+
+      '<p role="status" class="guideline-status"></p>'+
+      (labels.length?'<details><summary>Centros sugeridos para conferência ('+labels.length+')</summary><p class="muted">Sugestões pelo nome no retrato selecionado. Não somam valores e não confirmam enquadramento.</p><ul>'+labels.map(label=>'<li>'+label+'</li>').join('')+'</ul></details>':'')+
+      '</article>';
+  }).join('');
+  guidelineResults.querySelectorAll('[data-rule]').forEach((card,i)=>{
+    const rule=rules[i],type=guidelineType.value,base=card.querySelector('[data-base]'),value=card.querySelector('[data-eligible]'),status=card.querySelector('[role=status]');
+    const prefix=(reference||'sem-data')+':'+type+':';
+    const baseKey=prefix+rule.base,valueKey=prefix+rule.id;
+    base.value=formBases.get(baseKey)??'';value.value=formValues.get(valueKey)??'';
+    const redraw=()=>{
+      const b=base.valueAsNumber,v=value.valueAsNumber;
+      const result=evaluateGuideline(rule,v,b,type);
+      status.textContent=(result.pct===null?'':displayPct(v,b)+' · ')+result.status;
+    };
+    base.addEventListener('input',()=>{
+      formBases.set(baseKey,base.value);
+      guidelineResults.querySelectorAll('[data-rule]').forEach((other,j)=>{
+        if(other!==card && rules[j].base===rule.base){
+          const el=other.querySelector('[data-base]');
+          if(el.value!==base.value){el.value=base.value;el.dispatchEvent(new Event('input'));}
+        }
+      });
+      redraw();
+    });
+    value.addEventListener('input',()=>{formValues.set(valueKey,value.value);redraw();});
+    redraw();
+  });
 }
-studyFrom.addEventListener('change',renderStudies);studyTo.addEventListener('change',renderStudies);
-function studyTotal(rows){var t={orcado:0,empenho:0,liquidacao:0,pagamento:0,saldoOrc:0,saldoLiq:0,saldoPagar:0};rows.forEach(function(r){Object.keys(t).forEach(function(k){t[k]+=r[k];});});return t;}
-function studyMoney(v){return fmt(v);}
-function renderStudies(){
-  var host=document.getElementById('studiesContent');if(!lastCurrentSnap){host.innerHTML='<p class="muted">Carregue um retrato para começar.</p>';return;}
-  var date=lastCurrentSnap.date,rows=visibleRows(lastCurrentSnap),t=studyTotal(rows),html='<p class="muted">Referência '+fmtDate(date)+' · '+rows.length+' centros após os filtros</p>';
-  html+='<div class="study-metrics">'+[['Saldo disponível',t.saldoOrc],['Empenhado a liquidar',t.saldoLiq],['Liquidado a pagar',t.saldoPagar]].map(function(x){return '<div class="card"><div class="label">'+x[0]+'</div><strong>'+studyMoney(x[1])+'</strong></div>';}).join('')+'</div>';
-  var negative=rows.filter(function(r){return r.saldoOrc< -0.005;});var inconsistent=rows.filter(function(r){return r.saldoLiq< -0.005||r.saldoPagar< -0.005;});
-  if(negative.length||inconsistent.length)html+='<p class="import-warning">Conferência: '+negative.length+' centros com saldo orçamentário negativo; '+inconsistent.length+' com liquidado acima do empenhado ou pago acima do liquidado. Esses valores podem incluir ajustes ou divergências da fonte.</p>';
-  if(!lastCurrentSnap.origem || lastCurrentSnap.origem.parserVersion<3)html+='<p class="import-warning">Retrato antigo: confira a leitura de Na Data antes de usar esta análise.</p>';
-  var rank=rows.slice().sort(function(a,b){return b.saldoOrc-a.saldoOrc||a.centro.localeCompare(b.centro);}).slice(0,10);var max=Math.max(1,...rank.map(function(r){return Math.abs(r.saldoOrc);}));
-  html+='<div class="card"><h3>10 maiores saldos do orçamento</h3><p class="muted">Disponibilidade por centro na referência selecionada.</p>'+rank.map(function(r){return '<div class="study-rank"><span>'+escHtml(r.centro)+'</span><strong>'+studyMoney(r.saldoOrc)+'</strong><div class="study-bar"><span style="width:'+Math.min(100,Math.abs(r.saldoOrc)/max*100)+'% ;background:'+(r.saldoOrc<0?'#b5473a':'#5f8054')+'"></span></div></div>';}).join('')+(rank.length?'':'<p>Nenhum centro atende aos filtros.</p>')+'</div>';
-  var months={};availableDates.filter(function(d){return d.slice(0,4)===date.slice(0,4)&&d<=date;}).forEach(function(d){months[d.slice(0,7)]=d;});
-  html+='<div class="card"><h3>Evolução das posições em '+date.slice(0,4)+'</h3><p class="muted">Último retrato disponível de cada mês, até a referência selecionada. Categorias e busca são aplicadas; o filtro de saldo é aplicado em cada posição e pode mudar o conjunto de centros.</p><div class="study-table"><table><thead><tr><th>Data</th><th>Centros</th><th>Orçado</th><th>Empenhado</th><th>Liquidado</th><th>Pago</th><th>Saldo disponível</th></tr></thead><tbody>';
-  Object.values(months).forEach(function(d){var rr=visibleRows(snapshotsByDate[d]),tt=studyTotal(rr);html+='<tr><td>'+fmtDate(d)+'</td><td>'+rr.length+'</td>'+['orcado','empenho','liquidacao','pagamento','saldoOrc'].map(function(k){return '<td>'+studyMoney(tt[k])+'</td>';}).join('')+'</tr>';});html+='</tbody></table></div></div>';
-  var from=studyFrom.value,to=studyTo.value;
-  if(from&&to){if(from>to)html+='<p class="import-warning">Selecione uma posição inicial anterior ou igual à final.</p>';else{
-    var old=rowsFromSnapshot(snapshotsByDate[from]),current=visibleRows(snapshotsByDate[to]);var oldMap=Object.fromEntries(old.map(function(r){return [r.centro,r];}));var newMap=Object.fromEntries(rowsFromSnapshot(snapshotsByDate[to]).map(function(r){return [r.centro,r];}));
-    html+='<div class="card"><h3>Variação entre '+fmtDate(from)+' e '+fmtDate(to)+'</h3><p class="muted">Conjunto de centros definido pelos filtros na posição final. Valores negativos indicam redução, ajuste ou estorno.</p><div class="study-table"><table><thead><tr><th>Centro</th><th>Δ Empenhado</th><th>Δ Liquidado</th><th>Δ Pago</th><th>Δ Saldo</th></tr></thead><tbody>';
-    current.forEach(function(r){var o=oldMap[r.centro];html+='<tr><td>'+escHtml(r.centro)+'</td>'+(o?['empenho','liquidacao','pagamento','saldoOrc'].map(function(k){return '<td>'+fmtSigned(r[k]-o[k])+'</td>';}).join(''):'<td colspan="4">Ausente na posição inicial; comparação indisponível</td>')+'</tr>';});
-    var missing=old.filter(function(r){return !newMap[r.centro]&&passesFilter(r.centro);});html+='</tbody></table></div>'+(missing.length?'<p class="import-warning">Ausentes na posição final: '+missing.map(function(r){return escHtml(r.centro);}).join(', ')+'. Não foram tratados como zero.</p>':'')+'</div>';
-  }}host.innerHTML=html;
+[guidelineSelect,guidelineType].forEach(el=>el.addEventListener('change',renderGuidelines));
+
+const simForm=document.getElementById('simulationForm'),simResults=document.getElementById('simulationResults');
+const simCenters=['simSourceCenter','simTargetCenter'].map(id=>document.getElementById(id));
+const simAccounts=['simSourceAccount','simTargetAccount'].map(id=>document.getElementById(id));
+function refillSelect(select,values,label,placeholder){
+  const previous=select.value;
+  select.replaceChildren(new Option(placeholder,''));
+  for(const value of values) select.add(new Option(label(value),value));
+  if(values.includes(previous))select.value=previous;
 }
+function fillAccounts(i){
+  const accounts=lastCurrentSnap?.centros?.[simCenters[i].value]?.contas||{};
+  refillSelect(simAccounts[i],Object.keys(accounts).sort((a,b)=>nomeExibicaoConta(a).localeCompare(nomeExibicaoConta(b),'pt-BR')),nomeExibicaoConta,'Selecione a conta');
+  simResults.replaceChildren();
+}
+function refreshSimulationInputs(){
+  const available=Object.keys(lastCurrentSnap?.centros||{}).sort((a,b)=>a.localeCompare(b,'pt-BR'));
+  document.getElementById('simulationDate').textContent=lastCurrentSnap?'Retrato de '+fmtDate(lastCurrentSnap.date):'Selecione um retrato no painel.';
+  simCenters.forEach((el,i)=>{refillSelect(el,available,String,'Selecione o centro');fillAccounts(i);});
+  renderGuidelines();
+}
+simCenters.forEach((el,i)=>el.addEventListener('change',()=>{simAccounts[i].value='';fillAccounts(i);}));
+simForm.addEventListener('input',()=>simResults.replaceChildren());
+simForm.addEventListener('submit',event=>{
+  event.preventDefault();
+  const [source,target]=simCenters.map((el,i)=>{
+    const name=simAccounts[i].value,entry=lastCurrentSnap?.centros?.[el.value]?.contas?.[name];
+    if(!entry)return null;
+    return {id:JSON.stringify([el.value,name]),label:el.value+' · '+nomeExibicaoConta(name),orcado:entry.Orc_Desbloq+entry.Empenhado,empenho:entry.Empenhado,saldo:entry.Orc_Desbloq};
+  });
+  try{
+    const result=simulateTransfer(source,target,document.getElementById('simAmount').valueAsNumber);
+    const rows=[[source,result.source],[target,result.target]];
+    const global=totalBudget(rowsFromSnapshot(lastCurrentSnap)).orcado;
+    simResults.innerHTML='<p><strong>'+fmt(result.amount)+'</strong> transferidos na simulação. O orçado global e o empenhado não mudam.</p>'+
+      '<table><thead><tr><th>Conta</th><th>Orçado antes</th><th>Orçado depois</th><th>Saldo antes</th><th>Saldo depois</th><th>Empenhado ÷ orçado</th></tr></thead><tbody>'+
+      rows.map(([a,b])=>'<tr><td>'+escHtml(a.label)+'</td><td>'+withShare(a.orcado,global,'do global')+'</td><td>'+withShare(b.orcado,global,'do global')+'</td><td>'+withShare(a.saldo,a.orcado)+'</td><td>'+withShare(b.saldo,b.orcado)+'</td><td>'+displayPct(a.empenho,a.orcado)+' → '+displayPct(b.empenho,b.orcado)+'</td></tr>').join('')+
+      '</tbody></table>';
+  }catch(e){simResults.textContent=e.message;}
+});
+
+window.addEventListener('budget-session-reset',()=>{
+  lastCurrentSnap=null;snapshotsByDate={};availableDates=[];
+  formBases.clear();formValues.clear();simForm.reset();
+  currentCard.replaceChildren();categorySummaryCard.replaceChildren();detalheCentroCard.replaceChildren();
+  document.getElementById('centerOwner').replaceChildren();
+  refreshSimulationInputs();
+});

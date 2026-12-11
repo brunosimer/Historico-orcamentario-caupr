@@ -12,7 +12,17 @@ A publicação é executada pelo GitHub Actions. Uma alteração em `public`, `f
 
 A credencial de publicação fica no segredo `FIREBASE_HOSTING_SERVICE_ACCOUNT` do GitHub Actions. Ela permite publicar somente Hosting; os dados e usuários continuam no Firestore e no Firebase Authentication. O workflow não publica alterações de regras ou contas de usuários.
 
-## Laboratório Implanta
+## Fechamento de 2026
+
+- O painel lê os retratos já importados. **Orçado global** nunca acompanha os filtros; **Orçado da seleção** e o orçado dos centros mostram participação no global. No detalhe, a dotação da conta é comparada com a do centro. Empenhado, liquidado, pago e saldos usam a dotação do próprio recorte. Base nula ou não positiva aparece como indisponível.
+- A faixa de execução permite selecionar pago, liquidado ou empenhado sobre o orçado. Os limites são inclusivos. A data de referência permanece a do retrato do SISCONT.
+- No detalhe do centro, o perfil master pode preencher o responsável; visualizadores apenas consultam. O campo é gravado separadamente na configuração já existente, sem mudar regras do Firestore ou sobrescrever as categorias. A edição de categorias permanece em Minha conta.
+- Diretrizes: referência de 2026, ajuste pós-plenária, seção 3.1.1. O usuário informa bases e valores elegíveis já conferidos. Sugestões de centros por nome não entram no cálculo. O painel não certifica cumprimento nem estima a RAL.
+- Simulações: teste transposições entre duas contas, inclusive do mesmo centro, até o saldo desbloqueado da origem. Não anula empenho nem grava lançamentos. O total global e o empenhado não mudam.
+- Retratos (upload) permanece disponível para o fechamento. Programas & Projetos, Estudos, Backup e Laboratório Implanta não integram esta interface. Nenhuma coleção, conta de usuário ou retrato é excluído. O código e as evidências do laboratório permanecem preservados.
+- Publicação: ao preparar esta revisão, a página publicada não correspondia exatamente ao HTML da branch principal. Antes de publicar, confirme a release vigente e preserve a versão anterior no Firebase Hosting. Não publique regras, não substitua retratos e não reúse esta base para 2027. Prepare o exercício seguinte em ambiente e armazenamento separados.
+
+## Laboratório Implanta (registro da versão anterior)
 
 A versão de novembro de 2026 mantém os filtros abertos no topo e consulta a API sem exigir retratos. A apresentação reutiliza os cartões de **Situação atual**, exibindo somente informações efetivamente fornecidas pela API. Os totais globais por conta têm seus indicadores próprios; os cartões de centro mostram valor publicado e participação no total. Abrir um centro apresenta suas contas e evolução mensal. A conciliação com retratos é uma ação separada.
 
@@ -42,10 +52,10 @@ O laboratório também lê os documentos privados `documentation` e `reconciliat
 
 ## Publicação e reversão
 
-Revise as alterações e execute os testes antes de usar `npx -y firebase-tools@latest deploy --only firestore:rules,hosting --project historico-orcamentario-cau-pr --account bruno.simer@gmail.com`. Confira as regras publicadas e a release de Hosting antes da alteração e preserve seus identificadores. Uma nova publicação de Hosting não publica automaticamente os documentos privados do laboratório.
+Para esta revisão, publique somente Hosting pelo workflow existente quando a janela de fechamento estiver aprovada. Confira a release de Hosting antes da alteração e preserve seu identificador. Uma publicação de Hosting não altera regras, documentos privados ou dados.
 
 `firebase.json` serve `public` e configura revalidação dos arquivos de inicialização do laboratório. `index.html` inclui uma referência versionada a `app.js` para atualização da sessão existente. Nenhuma regra pode ser substituída por uma cópia antiga sem verificar as coleções em uso: o painel utiliza `snapshotsDetalhe`, `config/categorias`, `config/apelidosContas` e `users`.
 
-Uma release anterior pode ser restaurada no Firebase Hosting. Reversão de código não restaura retratos apagados ou substituídos. O backup do aplicativo exporta parte dos dados do domínio; a documentação privada descreve o alcance e as lacunas de recuperação.
+Uma release anterior pode ser restaurada no Firebase Hosting. Reversão de código não restaura retratos apagados ou substituídos. A retirada do botão Backup não equivale a excluir cópias ou dados. A preservação administrativa deve seguir o procedimento de recuperação do projeto.
 
 O laboratório também aceita uma posição privada opcional em `implantaLab/comparisonSnapshot` (campo `content` com JSON de `date`, `centros` e `origem`). Ela aparece marcada como teste privado somente no painel do laboratório e não é gravada em retratos oficiais. Datas impossíveis, centros/contas malformados e leituras posteriores ao logout são rejeitados. `implantaLab/comparisonReport` contém a conciliação preservada em Markdown, exibida em uma aba própria. Essas evidências são publicadas administrativamente e permanecem fora do repositório público.

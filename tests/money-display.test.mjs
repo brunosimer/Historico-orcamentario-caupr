@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
+import { budgetPercent } from '../public/archive-math.js';
 
 const source=fs.readFileSync(new URL('../public/app.js',import.meta.url),'utf8').replace(/\r\n/g,'\n');
 function section(start,end){const from=source.indexOf(start);assert.ok(from>=0,start);const to=end?source.indexOf(end,from):source.length;assert.ok(to>from,end);return source.slice(from,to);}
@@ -25,26 +26,26 @@ function renderer(){
  const detail={innerHTML:'',querySelectorAll:()=>[]};
  const ctx=vm.createContext({document:{getElementById:id=>nodes[id]},
   rowsFromSnapshot:s=>s.rows,visibleRows:s=>s.rows,selectedCategories:['Categoria'],categoryNames:()=>['Categoria'],filterBusca:{value:''},balanceOrder:{value:'name'},catState:{map:{Centro:'Categoria'},colors:{}},
-  escHtml:String,safeHexColor:(value,fallback)=>fallback,currentRole:'viewer',nomeExibicaoConta:String,detalheCentroCard:detail,
+  budgetPercent,escHtml:String,safeHexColor:(value,fallback)=>fallback,currentRole:'viewer',nomeExibicaoConta:String,detalheCentroCard:detail,
   lastCurrentSnap:current,availableDates:[previous.date,current.date],snapshotsByDate:{[previous.date]:previous,[current.date]:current},passesFilter:()=>true
  });
  vm.runInContext(utilities,ctx);
  vm.runInContext(section('var currentCard','// ---------- resumo por categoria ----------'),ctx);
  vm.runInContext(section('var categorySummaryCard','// ---------- retratos (upload)'),ctx);
- vm.runInContext(section('function renderDetalheCentro','// ---------- minha conta ----------'),ctx);
- vm.runInContext(section('var studyFrom'),ctx);
+ vm.runInContext(section('function fromSubtotal','// ---------- minha conta ----------'),ctx);
+
  return{ctx,nodes,current,detail};
 }
 
-test('Cards, category summary, account detail and studies display currencies once',()=>{
+test('Cards, category summary, and account detail display currencies once',()=>{
  const {ctx,nodes,current,detail}=renderer();ctx.renderCurrent(current);ctx.renderCategorySummary(current);
- ctx.renderDetalheCentro({subtotal:{Orc_Desbloq:4765.44,Empenhado:5234.56,Liquidado:3000,Pago:1999},contas:{Conta:{Orc_Desbloq:4765.44,Empenhado:5234.56,Liquidado:3000,Pago:1999}}});ctx.renderStudies();
- for(const [name,node]of [['cards',nodes.currentCard],['summary',nodes.categorySummaryCard],['detail',detail],['studies',nodes.studiesContent]]){
+ ctx.renderDetalheCentro({subtotal:{Orc_Desbloq:4765.44,Empenhado:5234.56,Liquidado:3000,Pago:1999},contas:{Conta:{Orc_Desbloq:4765.44,Empenhado:5234.56,Liquidado:3000,Pago:1999}}},current.rows[0].orcado);
+ for(const [name,node]of [['cards',nodes.currentCard],['summary',nodes.categorySummaryCard],['detail',detail]]){
   assert.ok(node.innerHTML.includes('R$ 5.234,56'),name+' must show currency and grouping');assert.ok(!/R\$\s*R\$/.test(node.innerHTML),name+' must not duplicate BRL');assert.ok(!/R\$\s*[\d.,]+%/.test(node.innerHTML),name+' must not label a percentage as currency');
  }
- assert.ok(nodes.categorySummaryCard.innerHTML.includes('<td>R$ 4.765,44</td>'));
- assert.ok(nodes.studiesContent.innerHTML.includes('R$ +1.234,56'));assert.ok(nodes.studiesContent.innerHTML.includes('R$ -1,00'));assert.ok(nodes.studiesContent.innerHTML.includes('R$ 0,00'));
- assert.ok(nodes.currentCard.innerHTML.includes('19.99%'));assert.equal(ctx.studyMoney(1234.56),'R$ 1.234,56');
+ assert.ok(nodes.categorySummaryCard.innerHTML.includes('R$ 4.765,44'));
+ assert.ok(nodes.currentCard.innerHTML.includes('19,99%'));
+ assert.ok(detail.innerHTML.includes('100,0% do centro'));
 });
 
 test('All legacy monetary callsites delegate the currency prefix to the formatter',()=>{
