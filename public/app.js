@@ -423,7 +423,7 @@ const metricHelp={
 };
 const metricLabels={orcado:'Orçado',empenho:'Empenhado',liquidacao:'Liquidado',pagamento:'Pago',saldoOrc:'Saldo do orçamento',saldoLiq:'Saldo a liquidar',saldoPagar:'Saldo a pagar'};
 function info(message){
-  return '<span class="info-wrap"><button type="button" class="info-dot" aria-label="'+escHtml(message)+'" aria-expanded="false">?</button><span class="info-tip" aria-hidden="true">'+escHtml(message)+'</span></span>';
+  return '<span class="info-wrap"><button type="button" class="info-dot" aria-label="'+escHtml(message)+'" aria-expanded="false">?</button></span>';
 }
 function displayPct(value,base){
   const pct=budgetPercent(value,base);
@@ -873,16 +873,68 @@ document.getElementById('changePasswordBtn').addEventListener('click', function(
   });
 });
 
-// Informações curtas, disponíveis com mouse, teclado ou toque.
+// Balão fora dos cartões e tabelas, com posição limitada à janela.
+const tip = document.getElementById('budgetTooltip');
+let tipTrigger = null;
+let tipPinned = false;
+function hideTip(){
+  if(tipTrigger) tipTrigger.setAttribute('aria-expanded','false');
+  tipTrigger=null;
+  tipPinned=false;
+  tip.hidden=true;
+}
+function positionTip(){
+  if(!tipTrigger)return;
+  if(!tipTrigger.isConnected)return hideTip();
+  const anchor=tipTrigger.getBoundingClientRect();
+  const width=document.documentElement.clientWidth, height=document.documentElement.clientHeight;
+  if(anchor.bottom<=0||anchor.top>=height||anchor.right<=0||anchor.left>=width)return hideTip();
+  const edge=8, gap=7;
+  const box=tip.getBoundingClientRect();
+  const centered=anchor.left+(anchor.width-box.width)/2;
+  const left=Math.max(edge,Math.min(centered,width-box.width-edge));
+  const above=anchor.top-box.height-gap;
+  const preferred=above>=edge?above:anchor.bottom+gap;
+  const top=Math.max(edge,Math.min(preferred,height-box.height-edge));
+  tip.style.left=left+'px';
+  tip.style.top=top+'px';
+}
+function openTip(trigger,pin=false){
+  if(tipTrigger!==trigger) hideTip();
+  tipTrigger=trigger;
+  tipPinned=pin;
+  tip.textContent=trigger.getAttribute('aria-label');
+  tip.hidden=false;
+  trigger.setAttribute('aria-expanded','true');
+  positionTip();
+}
+document.addEventListener('pointerover',event=>{
+  const trigger=event.target.closest('.info-dot');
+  if(event.pointerType==='mouse'&&trigger&&!tipPinned)openTip(trigger);
+});
+document.addEventListener('pointerout',event=>{
+  if(event.pointerType==='mouse'&&event.target===tipTrigger&&!tipPinned&&!tipTrigger.matches(':focus-visible'))hideTip();
+});
+document.addEventListener('focusin',event=>{
+  const trigger=event.target.closest('.info-dot');
+  if(trigger?.matches(':focus-visible'))openTip(trigger);
+});
+document.addEventListener('focusout',event=>{
+  if(tipTrigger&&tipTrigger===event.target)hideTip();
+});
 document.addEventListener('click',event=>{
   const trigger=event.target.closest('.info-dot');
-  const next=trigger?.getAttribute('aria-expanded')==='false';
-  document.querySelectorAll('.info-dot[aria-expanded="true"]').forEach(el=>el.setAttribute('aria-expanded','false'));
-  if(next)trigger.setAttribute('aria-expanded','true');
+  if(!trigger||(trigger===tipTrigger&&tipPinned))hideTip();
+  else openTip(trigger,true);
 });
 document.addEventListener('keydown',event=>{
-  if(event.key==='Escape')document.querySelectorAll('.info-dot').forEach(el=>el.setAttribute('aria-expanded','false'));
+  if(event.key==='Escape'&&tipTrigger)hideTip();
 });
+window.addEventListener('resize',positionTip);
+window.addEventListener('scroll',positionTip,{capture:true,passive:true});
+new MutationObserver(()=>{
+  if(tipTrigger&&!tipTrigger.isConnected)hideTip();
+}).observe(appShell,{childList:true,subtree:true});
 
 const guidelineSelect=document.getElementById('guidelineSelect'),guidelineType=document.getElementById('guidelineType');
 const guidelineResults=document.getElementById('guidelineResults');
