@@ -4,7 +4,8 @@
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 <title>Histórico Orçamentário · CAU/PR</title>
-<link rel="stylesheet" href="styles.css?v=fechamento-2026-r4" />
+<link rel="stylesheet" href="styles.css?v=fechamento-2026-r5" />
+<link rel="stylesheet" href="transposition.css?v=1" />
 </head>
 <body>
 
@@ -116,6 +117,34 @@
             </div>
           </form>
           <div id="simulationResults" class="table-scroll" aria-live="polite"></div>
+          <p><button type="button" id="trOpen" class="btn master-only" aria-expanded="false" aria-controls="trPanel" hidden>▤ Gerar documento de transposição</button></p>
+          <div id="trPanel" hidden>
+            <h3>Solicitação de transposição</h3>
+            <p id="trSnapshot" class="source-note"></p>
+            <form id="trForm">
+              <div class="filter-fields">
+                <label>Data da transposição<input id="trDate" type="date" required /></label>
+                <label>Responsável já salvo<select id="trSaved"></select></label>
+                <label>Nome do responsável<input id="trName" type="text" maxlength="150" required /></label>
+                <label>Cargo<input id="trRole" type="text" maxlength="160" required /></label>
+              </div>
+              <details class="tr-roster">
+                <summary>Importar lista de responsáveis</summary>
+                <p class="muted">Nomes e cargos digitados são salvos neste navegador, após preencher os dois campos. Para iniciar com uma lista pronta, selecione o JSON de responsáveis.</p>
+                <label>Arquivo JSON<input id="trSignerImport" type="file" accept=".json,application/json"/></label>
+              </details>
+              <p id="trSignerStatus" class="source-note" role="status"></p>
+              <fieldset><legend>Origem</legend><div id="trOrigins"></div><button class="btn" type="button" id="trAddOrigin"><span aria-hidden="true">＋</span> Adicionar conta de origem</button></fieldset>
+              <fieldset><legend>Destino</legend><div id="trDestinations"></div><button class="btn" type="button" id="trAddDestination"><span aria-hidden="true">＋</span> Adicionar conta de destino</button></fieldset>
+              <p id="trTotals" role="status"></p>
+              <label class="tr-notes">Justificativa<textarea id="trJustification" maxlength="2500" rows="3" placeholder="Se ficar em branco, o texto é preenchido com base nas contas e centros de destino."></textarea></label>
+              <label id="trConfirmLabel" hidden><input id="trConfirm" type="checkbox" /> Gerar como minuta com saldo de origem não verificado</label>
+              <p id="trMessage" role="status"></p>
+              <button type="submit" class="btn primary">Conferir e gerar prévia</button>
+              <button type="button" class="btn" id="trPrint" disabled>Imprimir / salvar PDF</button>
+            </form>
+            <div id="trPreview" aria-label="Prévia da solicitação"></div>
+          </div>
         </div>
       </section>
 
@@ -178,9 +207,10 @@
     </main>
   </div>
 
+  <div id="trPrintContent" aria-hidden="true"></div>
   <div id="budgetTooltip" class="info-tip" aria-hidden="true" hidden></div>
 
   <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
-  <script type="module" src="app.js?v=fechamento-2026-r4"></script>
+  <script type="module" src="app.js?v=fechamento-2026-r5"></script>
 </body>
 </html>

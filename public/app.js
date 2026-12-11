@@ -1,3 +1,4 @@
+import { mountTranspositionUI } from './transposition-ui.js?v=1';
 import { readPdf } from './pdf-import.js';
 import { budgetPercent, executionMatches, guidelines2026, evaluateGuideline, simulateTransfer, simulateSupplement, defaultCenterOwner } from './archive-math.js?v=fechamento-2026-r3';
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
@@ -989,6 +990,14 @@ const simForm=document.getElementById('simulationForm'),simResults=document.getE
 const simType=document.getElementById('simType');
 const simCenters=['simSourceCenter','simTargetCenter'].map(id=>document.getElementById(id));
 const simAccounts=['simSourceAccount','simTargetAccount'].map(id=>document.getElementById(id));
+const transpositionUI=mountTranspositionUI({
+  getSnapshot:()=>lastCurrentSnap,
+  getUser:()=>currentUser,
+  getRole:()=>currentRole,
+  centers:MAPEAMENTO_CENTROS,
+  alias:nomeExibicaoConta,
+  getSelection:()=>[...simCenters.map((el,i)=>({center:el.value,raw:simAccounts[i].value})),document.getElementById('simAmount').value]
+});
 function refillSelect(select,values,label,placeholder){
   const previous=select.value;
   select.replaceChildren(new Option(placeholder,''));
@@ -1008,6 +1017,7 @@ function updateSimulationType(){
     ? 'Mostra o impacto de um recurso adicional hipotético. Não identifica a fonte nem autoriza suplementação.'
     : 'Usa só o saldo desbloqueado da conta de origem. Não anula empenho e não altera o retrato.';
   simResults.replaceChildren();
+  transpositionUI.update();
 }
 simType.addEventListener('change',updateSimulationType);
 function refreshSimulationInputs(){
@@ -1043,6 +1053,7 @@ simForm.addEventListener('submit',event=>{
 });
 
 window.addEventListener('budget-session-reset',()=>{
+  transpositionUI.reset();
   lastCurrentSnap=null;snapshotsByDate={};availableDates=[];
   formBases.clear();formValues.clear();simForm.reset();ownerFilter.value='';
   currentCard.replaceChildren();categorySummaryCard.replaceChildren();detalheCentroCard.replaceChildren();

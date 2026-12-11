@@ -59,3 +59,9 @@ Para esta revisão, publique somente Hosting pelo workflow existente quando a ja
 Uma release anterior pode ser restaurada no Firebase Hosting. Reversão de código não restaura retratos apagados ou substituídos. A retirada do botão Backup não equivale a excluir cópias ou dados. A preservação administrativa deve seguir o procedimento de recuperação do projeto.
 
 O laboratório também aceita uma posição privada opcional em `implantaLab/comparisonSnapshot` (campo `content` com JSON de `date`, `centros` e `origem`). Ela aparece marcada como teste privado somente no painel do laboratório e não é gravada em retratos oficiais. Datas impossíveis, centros/contas malformados e leituras posteriores ao logout são rejeitados. `implantaLab/comparisonReport` contém a conciliação preservada em Markdown, exibida em uma aba própria. Essas evidências são publicadas administrativamente e permanecem fora do repositório público.
+
+## Solicitação de transposição
+
+Em Simulações, o perfil master pode abrir o documento a partir da transposição sem anular empenho. O formulário copia a seleção existente sem alterá-la, permite várias origens ou destinos e exige que os totais coincidam. Para as origens conhecidas, usa somente o saldo desbloqueado no retrato selecionado e soma linhas da mesma conta e centro antes de validar. Se uma origem digitada não tiver saldo verificável, o usuário precisa confirmar e o documento sai explicitamente como minuta com ressalva. Não há escrita em retratos ou no SISCONT.
+
+Preencha a data e confira a justificativa e os dados do responsável antes de usar **Imprimir / salvar PDF**. O nome e o cargo são guardados apenas no navegador, separados pelo identificador da conta autenticada. Uma lista inicial pode ser importada em JSON com pares `{ "name": "...", "role": "..." }`. Não coloque listas institucionais no repositório ou no Hosting.
