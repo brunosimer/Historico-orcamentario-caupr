@@ -1,6 +1,6 @@
 import { mountTranspositionUI } from './transposition-ui.js?v=2';
 import { readPdf } from './pdf-import.js';
-import { budgetPercent, executionMatches, guidelines2026, evaluateGuideline, simulateTransfer, simulateSupplement, defaultCenterOwner } from './archive-math.js?v=fechamento-2026-r3';
+import { budgetPercent, executionMatches, simulateTransfer, simulateSupplement, defaultCenterOwner } from './archive-math.js?v=fechamento-2026-r3';
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
 import {
   getAuth, onAuthStateChanged, signInWithEmailAndPassword, signOut, updatePassword
@@ -938,55 +938,6 @@ new MutationObserver(()=>{
   if(tipTrigger&&!tipTrigger.isConnected)hideTip();
 }).observe(appShell,{childList:true,subtree:true});
 
-const guidelineSelect=document.getElementById('guidelineSelect'),guidelineType=document.getElementById('guidelineType');
-const guidelineResults=document.getElementById('guidelineResults');
-const formBases=new Map(),formValues=new Map();
-const hintWords={
-  fiscalizacao:['fiscaliz'],athis:['athis','habitacao'],capacitacao:['capacitacao','treinamento'],
-  pessoal:['salarios','encargos','vencimentos','remuneracao'],reserva:['reserva de contingencia'],
-  parcerias:['parceria','fomento','convenio','cooperacao']
-};
-guidelines2026.forEach(rule=>guidelineSelect.add(new Option(rule.name,rule.id)));
-function renderGuidelines(){
-  const reference=lastCurrentSnap?.date;
-  document.getElementById('guidelineDate').textContent=reference?'Centros sugeridos no retrato de '+fmtDate(reference)+'.':'Sem retrato para sugerir centros.';
-  const rules=guidelines2026.filter(rule=>!guidelineSelect.value||rule.id===guidelineSelect.value);
-  guidelineResults.innerHTML=rules.map(rule=>{
-    const suggestions=rowsFromSnapshot(lastCurrentSnap).filter(r=>hintWords[rule.id].some(w=>stripAccents(r.centro).includes(w)));
-    const labels=suggestions.map(x=>escHtml(x.centro));
-    return '<article class="card" data-rule="'+rule.id+'"><h3>'+rule.name+' · '+(rule.kind==='min'?'mínimo':'máximo')+' de '+rule.limit+'% '+info(rule.note)+'</h3>'+
-      '<div class="filter-fields"><label>'+rule.base+' (R$)<input type="number" min="0.01" step="0.01" data-base /></label>'+
-      '<label>Valor elegível conferido (R$)<input type="number" min="0" step="0.01" data-eligible /></label></div>'+
-      '<p role="status" class="guideline-status"></p>'+
-      (labels.length?'<details><summary>Centros sugeridos para conferência ('+labels.length+')</summary><p class="muted">Sugestões pelo nome no retrato selecionado. Não somam valores e não confirmam enquadramento.</p><ul>'+labels.map(label=>'<li>'+label+'</li>').join('')+'</ul></details>':'')+
-      '</article>';
-  }).join('');
-  guidelineResults.querySelectorAll('[data-rule]').forEach((card,i)=>{
-    const rule=rules[i],type=guidelineType.value,base=card.querySelector('[data-base]'),value=card.querySelector('[data-eligible]'),status=card.querySelector('[role=status]');
-    const prefix=(reference||'sem-data')+':'+type+':';
-    const baseKey=prefix+rule.base,valueKey=prefix+rule.id;
-    base.value=formBases.get(baseKey)??'';value.value=formValues.get(valueKey)??'';
-    const redraw=()=>{
-      const b=base.valueAsNumber,v=value.valueAsNumber;
-      const result=evaluateGuideline(rule,v,b,type);
-      status.textContent=(result.pct===null?'':displayPct(v,b)+' · ')+result.status;
-    };
-    base.addEventListener('input',()=>{
-      formBases.set(baseKey,base.value);
-      guidelineResults.querySelectorAll('[data-rule]').forEach((other,j)=>{
-        if(other!==card && rules[j].base===rule.base){
-          const el=other.querySelector('[data-base]');
-          if(el.value!==base.value){el.value=base.value;el.dispatchEvent(new Event('input'));}
-        }
-      });
-      redraw();
-    });
-    value.addEventListener('input',()=>{formValues.set(valueKey,value.value);redraw();});
-    redraw();
-  });
-}
-[guidelineSelect,guidelineType].forEach(el=>el.addEventListener('change',renderGuidelines));
-
 const simForm=document.getElementById('simulationForm'),simResults=document.getElementById('simulationResults');
 const simType=document.getElementById('simType');
 const simCenters=['simSourceCenter','simTargetCenter'].map(id=>document.getElementById(id));
@@ -1025,7 +976,6 @@ function refreshSimulationInputs(){
   document.getElementById('simulationDate').textContent=lastCurrentSnap?'Retrato de '+fmtDate(lastCurrentSnap.date):'Selecione um retrato no painel.';
   simCenters.forEach((el,i)=>{refillSelect(el,available,String,'Selecione o centro');fillAccounts(i);});
   updateSimulationType();
-  renderGuidelines();
   transpositionUI.update();
 }
 simCenters.forEach((el,i)=>el.addEventListener('change',()=>{simAccounts[i].value='';fillAccounts(i);}));

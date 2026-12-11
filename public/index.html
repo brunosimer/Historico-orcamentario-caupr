@@ -39,7 +39,6 @@
       <button type="button" id="toggleSidebar" class="sidebar-toggle" aria-expanded="true" aria-controls="sidebarLinks" title="Recolher menu" aria-label="Recolher menu"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4h18v16H3z M9 4v16 M16 9l-3 3 3 3"/></svg></button>
       <div id="sidebarLinks" class="sidebar-links">
         <button class="nav-item active" data-view="inicio" title="Conteúdo e execução por centro de custo" aria-label="Painel 2026"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z"/></svg><span class="nav-label">Painel 2026</span></button>
-        <button class="nav-item" data-view="diretrizes" title="Compare valores conferidos com os limites de 2026" aria-label="Diretrizes"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 3h8v4H8z M7 5H4v16h16V5h-3 M8 13l2 2 5-5"/></svg><span class="nav-label">Diretrizes</span></button>
         <button class="nav-item" data-view="simulacoes" title="Simule transposições sem alterar o orçamento" aria-label="Simulações"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h17m-4-4 4 4-4 4 M21 17H4m4-4-4 4 4 4"/></svg><span class="nav-label">Simulações</span></button>
         <button class="nav-item master-only" data-view="transposicoes" title="Documentos de transposição" aria-label="Transposições"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 3h12l4 4v14H4z M8 11h8 M8 15h8 M8 7h4"/></svg><span class="nav-label">Transposições</span></button>
         <button class="nav-item master-only" data-view="retratos" title="Importe os relatórios de disponibilidade do SISCONT" aria-label="Retratos (upload)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V4m-4 4 4-4 4 4 M4 15v5h16v-5"/></svg><span class="nav-label">Retratos (upload)</span></button>
@@ -84,20 +83,6 @@
         <div class="card" id="currentCard"><p class="muted">Carregando...</p></div>
         <h2 style="margin-top:28px;">Resumo por categoria</h2>
         <div class="card" id="categorySummaryCard"><p class="muted">Carregando...</p></div>
-      </section>
-
-      <section id="view-diretrizes" class="view" style="display:none;">
-        <h2>Diretrizes orçamentárias 2026</h2>
-        <div class="card">
-          <p>Confira os limites com os valores validados no PAO ou na execução. Os retratos de despesa do SISCONT não bastam para calcular a RAL nem identificar automaticamente todas as despesas elegíveis.</p>
-          <p id="guidelineDate" class="source-note"></p>
-          <p class="source-note">Fonte: Diretrizes para Elaboração do Plano de Ação e Orçamento 2026, Ajuste Pós-Plenária, seção 3.1.1.</p>
-          <div class="filter-fields">
-            <label>Diretriz<select id="guidelineSelect"><option value="">Todas</option></select></label>
-            <label>Base da análise<select id="guidelineType"><option value="programacao">Programação</option><option value="execucao">Execução (indicativo)</option></select></label>
-          </div>
-        </div>
-        <div id="guidelineResults"></div>
       </section>
 
       <section id="view-simulacoes" class="view" style="display:none;">
@@ -230,6 +215,6 @@
   <div id="budgetTooltip" class="info-tip" aria-hidden="true" hidden></div>
 
   <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
-  <script type="module" src="app.js?v=fechamento-2026-r6"></script>
+  <script type="module" src="app.js?v=fechamento-2026-r7"></script>
 </body>
 </html>
