@@ -49,3 +49,25 @@ test('Reforço de dotação altera apenas saldo e dotação simulados, nunca emp
   assert.throws(()=>simulateSupplement(target,10,undefined),/insuficientes/);
   assert.throws(()=>simulateSupplement(target,0,1000),/maior que zero/);
 });
+
+test('Responsáveis das unidades não se confundem com centros ou comissões de nome parecido',()=>{
+  const mappings=[
+    ['26 - ATIVIDADES GERÊNCIA ADMINISTRATIVA (SEDE)','GEADM'],
+    ['4.02.03.01.04 - Administrativo Maringá','GEADM'],
+    ['40 - PROJETOS GERÊNCIA ADMINISTRATIVA - PDTI','GEADM'],
+    ['34 - ATIVIDADES GERÊNCIA FINANCEIRA','GEFIN'],
+    ['4.01.02.01 - Atividades da Assessoria Jurídica','GEJUR'],
+    ['36 - ASSESSORIA JURÍDICA','GEJUR'],
+    ['10 - ATIVIDADES DA PRESIDÊNCIA','GAB'],
+    ['Gabinete','GAB'],
+    ['33 - ATIVIDADES ASSESSORIA DE COMUNICAÇÃO','GAB'],
+    ['4.01.04.02.01 - Patrocínios','GAB'],
+    ['38 - ASSISTÊNCIA TÉCNICA EM HABITAÇÃO DE INTERESSE SOCIAL (ATHIS)','GAB'],
+    ['61 - COMISSÃO ESPECIAL DE ASSISTÊNCIA TÉCNICA DE HABITAÇÃO DE INTERESSE SOCIAL (CATHIS)',''],
+    ['55 - PROJETO COMISSÃO TEMPORÁRIA DE REVISÃO DO MÉTODOS DE COMUNICAÇÃO',''],
+    ['4.02.04.01.02 - FUNDO DE APOIO',''],
+    ['4.02.04.01.03 - RESERVA DE CONTINGÊNCIA',''],
+    ['11 - ATIVIDADES GERÊNCIA GERAL','']
+  ];
+  for(const [center,unit] of mappings) assert.equal(defaultCenterOwner(center),unit,center);
+});

@@ -39,13 +39,33 @@ export function simulateTransfer(source, target, amount){
 
 const asCents = amount => typeof amount==='number' && Number.isFinite(amount) ? Math.round(amount*100) : NaN;
 
-// Filtra pela identificação da atividade de fiscalização, não pela mera presença
-// da palavra "fiscalização" em projetos nem pela categoria atribuída.
-const fiscalizacaoCodes = new Set(['4.02.05.1.01','4.02.05.1.02','4.02.05.1.03','4.02.05.1.04','4.02.05.1.05','4.02.05.1.07']);
+// Unidades confirmadas para 2026. Não inferir vínculo por palavras soltas:
+// um projeto ou comissão pode mencionar a mesma área sem pertencer a ela.
+const ownerCodes = {
+  GEFIS: new Set(['4.02.05.1.01','4.02.05.1.02','4.02.05.1.03','4.02.05.1.04','4.02.05.1.05','4.02.05.1.07']),
+  GEADM: new Set(['4.02.03.01.01','4.02.03.01.02','4.02.03.01.03','4.02.03.01.04','4.02.03.01.05','4.02.03.01.07',
+    '4.02.03.02.02','4.02.03.02.05','4.02.03.02.07','4.02.03.02.08','4.02.03.02.09']),
+  GEFIN: new Set(['4.02.04.01.01']),
+  GEJUR: new Set(['4.01.02.01']),
+  GAB: new Set(['4.01.05.01','4.01.04.01.01','4.01.04.02.01','4.01.04.02.03','4.01.05.02.18'])
+};
+const ownerLabels = {
+  GEFIS: /^ATIVIDADES(?: DA)? GERENCIA DE FISCALIZACAO\b/,
+  GEADM: /^(?:(?:ATIVIDADES|PROJETOS)(?: DA)? GERENCIA ADMINISTRATIVA\b|PROJETO AQUISICAO DE IMOVEIS NAS REGIONAIS DO CAU\/PR$)/,
+  GEFIN: /^ATIVIDADES(?: DA)? GERENCIA FINANCEIRA\b/,
+  GEJUR: /^(?:ATIVIDADES (?:DA )?)?ASSESSORIA JURIDICA$/,
+  GAB: /^(?:ATIVIDADES (?:DA PRESIDENCIA|(?:DO )?GABINETE)$|GABINETE$|(?:ATIVIDADES|PROJETOS)(?: DA)? ASSESSORIA DE COMUNICACAO\b|ASSISTENCIA TECNICA (?:EM|DE) HABITACAO DE INTERESSE SOCIAL \(ATHIS\)$)/
+};
 export function defaultCenterOwner(center) {
   const label=String(center??'').trim().normalize('NFD').replace(/[\u0300-\u036f]/g,'').toUpperCase();
-  const code=label.match(/^([\d.]+)(?:\s*-|$)/)?.[1];
-  if(fiscalizacaoCodes.has(code)||/^\d+\s*-\s*ATIVIDADES(?: DA)? GERENCIA DE FISCALIZACAO\b/.test(label)) return 'GEFIS';
+  const match=label.match(/^([\d.]+)(?:\s*-\s*|$)/);
+  const code=match?.[1];
+  if(code?.includes('.')){
+    for(const [unit,codes] of Object.entries(ownerCodes)) if(codes.has(code)) return unit;
+    return '';
+  }
+  const name=match?label.slice(match[0].length):label;
+  for(const [unit,pattern] of Object.entries(ownerLabels)) if(pattern.test(name)) return unit;
   return '';
 }
 export function simulateSupplement(target, amount, globalBefore) {
