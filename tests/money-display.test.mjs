@@ -4,6 +4,8 @@ import fs from 'node:fs';
 import vm from 'node:vm';
 import { budgetPercent, defaultCenterOwner } from '../public/archive-math.js';
 
+import { fundingTotals, fundingLabels, fundingSource } from '../public/funding-status.js';
+
 const source=fs.readFileSync(new URL('../public/app.js',import.meta.url),'utf8').replace(/\r\n/g,'\n');
 function section(start,end){const from=source.indexOf(start);assert.ok(from>=0,start);const to=end?source.indexOf(end,from):source.length;assert.ok(to>from,end);return source.slice(from,to);}
 const utilities=section('function stripAccents','// ---------- Firestore: snapshots');
@@ -21,12 +23,12 @@ test('Study deltas place signs after the same currency prefix and normalize roun
 
 function renderer(){
  const nodes={currentCard:{innerHTML:'',querySelectorAll:()=>[]},categorySummaryCard:{innerHTML:''},studiesContent:{innerHTML:''},studyFrom:{value:'2026-06-30',addEventListener(){}},studyTo:{value:'2026-07-31',addEventListener(){}}};
- const previous={date:'2026-06-30',rows:[{centro:'Centro',orcado:10000,empenho:4000,liquidacao:3000,pagamento:2000,saldoOrc:6000,saldoLiq:1000,saldoPagar:1000}],origem:{formato:'pdf',coluna:'na_data',parserVersion:4}};
- const current={date:'2026-07-31',rows:[{centro:'Centro',orcado:10000,empenho:5234.56,liquidacao:3000,pagamento:1999,saldoOrc:4765.44,saldoLiq:2234.56,saldoPagar:1001}],origem:{formato:'pdf',coluna:'na_data',parserVersion:4}};
+ const previous={date:'2026-06-30',rows:[{centro:'Centro',funding:{kind:'partial',planned:1000},orcado:10000,empenho:4000,liquidacao:3000,pagamento:2000,saldoOrc:6000,saldoLiq:1000,saldoPagar:1000}],origem:{formato:'pdf',coluna:'na_data',parserVersion:4}};
+ const current={date:'2026-07-31',rows:[{centro:'Centro',funding:{kind:'partial',planned:1000},orcado:10000,empenho:5234.56,liquidacao:3000,pagamento:1999,saldoOrc:4765.44,saldoLiq:2234.56,saldoPagar:1001}],origem:{formato:'pdf',coluna:'na_data',parserVersion:4}};
  const detail={innerHTML:'',querySelectorAll:()=>[]};
  const ctx=vm.createContext({document:{getElementById:id=>nodes[id]},
   rowsFromSnapshot:s=>s.rows,visibleRows:s=>s.rows,selectedCategories:['Categoria'],categoryNames:()=>['Categoria'],filterBusca:{value:''},balanceOrder:{value:'name'},catState:{map:{Centro:'Categoria'},colors:{}},
-  ownerFilter:null,expenseScope:{value:'all'},budgetPercent,defaultCenterOwner,escHtml:String,safeHexColor:(value,fallback)=>fallback,currentRole:'viewer',nomeExibicaoConta:String,detalheCentroCard:detail,
+  fundingTotals,fundingLabels,fundingSource,ownerFilter:null,expenseScope:{value:'all'},budgetPercent,defaultCenterOwner,escHtml:String,safeHexColor:(value,fallback)=>fallback,currentRole:'viewer',nomeExibicaoConta:String,detalheCentroCard:detail,
   lastCurrentSnap:current,availableDates:[previous.date,current.date],snapshotsByDate:{[previous.date]:previous,[current.date]:current},passesFilter:()=>true
  });
  vm.runInContext(utilities,ctx);
@@ -39,12 +41,14 @@ function renderer(){
 
 test('Cards, category summary, and account detail display currencies once',()=>{
  const {ctx,nodes,current,detail}=renderer();ctx.renderCurrent(current,{rows:current.rows,incomplete:0});ctx.renderCategorySummary(current,current.rows);
- ctx.renderDetalheCentro({subtotal:{Orc_Desbloq:4765.44,Empenhado:5234.56,Liquidado:3000,Pago:1999},contas:{Conta:{Orc_Desbloq:4765.44,Empenhado:5234.56,Liquidado:3000,Pago:1999}}},current.rows[0].orcado,'all');
+ ctx.renderDetalheCentro({subtotal:{Orc_Desbloq:4765.44,Empenhado:5234.56,Liquidado:3000,Pago:1999},contas:{Conta:{Orc_Desbloq:4765.44,Empenhado:5234.56,Liquidado:3000,Pago:1999}}},current.rows[0].orcado,'all',current.rows[0].funding);
  for(const [name,node]of [['cards',nodes.currentCard],['summary',nodes.categorySummaryCard],['detail',detail]]){
   assert.ok(node.innerHTML.includes('R$ 5.234,56'),name+' must show currency and grouping');assert.ok(!/R\$\s*R\$/.test(node.innerHTML),name+' must not duplicate BRL');assert.ok(!/R\$\s*[\d.,]+%/.test(node.innerHTML),name+' must not label a percentage as currency');
  }
  assert.ok(nodes.categorySummaryCard.innerHTML.includes('R$ 4.765,44'));
  assert.ok(nodes.currentCard.innerHTML.includes('19,99%'));
+ assert.match(nodes.currentCard.innerHTML,/Parcialmente sobrestado/);
+ assert.match(detail.innerHTML,/não identifica aqui a parcela/);
  assert.ok(detail.innerHTML.includes('100,0% do centro'));
 });
 

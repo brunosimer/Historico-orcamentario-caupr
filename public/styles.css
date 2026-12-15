@@ -203,3 +203,11 @@ label { display:block; font-size:11px; color:#928D80; margin-bottom:5px; text-tr
 }
 
 #simulationForm [hidden] { display:none; }
+
+/* Classificação por fonte, independente da categoria do centro. */
+.funding-chip {display:inline-flex;align-self:flex-start;max-width:100%;width:fit-content;border:1px solid;border-radius:999px;padding:4px 9px;margin:3px 0 9px;font-size:.8rem;font-weight:700;line-height:1.25;}
+.funding-full {color:#7b2028;background:#ffedef;border-color:#d7949a;}
+.funding-partial {color:#754307;background:#fff2cb;border-color:#ca9e49;}
+.funding-review,.funding-unknown {color:#484167;background:#f0edf9;border-color:#b4a6ce;}
+.funding-unlisted {color:#244e5b;background:#e8f4f6;border-color:#a6c2c9;}
+.funding-summary{margin-bottom:12px;}

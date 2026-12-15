@@ -1,3 +1,4 @@
+import { fundingStatus, fundingLabels, fundingTotals, fundingSource } from './funding-status.js?v=1';
 import { mountTranspositionUI } from './transposition-ui.js?v=2';
 import { scopeCenter, scopeLabels } from './expense-scope.js?v=1';
 import { readPdf } from './pdf-import.js';
@@ -295,12 +296,14 @@ var balanceScope = document.getElementById('balanceScope');
 function categoryNames(){return Array.from(new Set(catState.list.concat(Object.values(catState.map)))).sort(function(a,b){return a.localeCompare(b,'pt-BR');});}
 const ownerFilter=document.getElementById('ownerFilter');
 const expenseScope=document.getElementById('expenseScope');
+const fundingFilter=document.getElementById('fundingFilter');
+fundingFilter.addEventListener('change',refreshFilteredViews);
 const expenseScopeHelp=document.getElementById('expenseScopeHelp');
 expenseScope.addEventListener('change',refreshFilteredViews);
 ownerFilter.addEventListener('change',refreshFilteredViews);
 const executionStage=document.getElementById('executionStage'),executionMin=document.getElementById('executionMin'),executionMax=document.getElementById('executionMax');
 [executionStage,executionMin,executionMax].forEach(el=>el.addEventListener('input',refreshFilteredViews));
-document.getElementById('filterClear').addEventListener('click',function(){selectedCategories=categoryNames();filterBusca.value='';balanceOrder.value='desc';balanceScope.value='all';ownerFilter.value='';expenseScope.value='all';executionStage.value='pagamento';executionMin.value=executionMax.value='';renderCatMultiList();refreshFilteredViews();});
+document.getElementById('filterClear').addEventListener('click',function(){selectedCategories=categoryNames();filterBusca.value='';balanceOrder.value='desc';balanceScope.value='all';ownerFilter.value='';expenseScope.value='all';fundingFilter.value='all';executionStage.value='pagamento';executionMin.value=executionMax.value='';renderCatMultiList();refreshFilteredViews();});
 filterBusca.addEventListener('input',refreshFilteredViews);
 balanceOrder.addEventListener('change',refreshFilteredViews);balanceScope.addEventListener('change',refreshFilteredViews);
 document.getElementById('catMultiAll').addEventListener('click',function(){selectedCategories=categoryNames();renderCatMultiList();refreshFilteredViews();});
@@ -309,7 +312,7 @@ function renderCatMultiList(){
   var names=categoryNames();if(selectedCategories===null)selectedCategories=names.slice();catMultiList.replaceChildren();
   names.forEach(function(c){var btn=document.createElement('button');btn.type='button';btn.className='category-toggle';var active=selectedCategories.includes(c);btn.setAttribute('aria-pressed',String(active));
     var indicator=document.createElement('span');indicator.className='category-indicator';indicator.style.backgroundColor=safeHexColor(catState.colors && catState.colors[c], '#7c9873');
-    var label=document.createElement('span');label.textContent=c;var state=document.createElement('span');state.className='toggle-state';state.textContent=active?'Ligada':'Desligada';btn.append(indicator,label,state);
+    var label=document.createElement('span');label.textContent=categoryDisplay(c);var state=document.createElement('span');state.className='toggle-state';state.textContent=active?'Ligada':'Desligada';btn.append(indicator,label,state);
     btn.addEventListener('click',function(){if(selectedCategories.includes(c))selectedCategories=selectedCategories.filter(function(x){return x!==c;});else selectedCategories.push(c);renderCatMultiList();refreshFilteredViews();});catMultiList.append(btn);
   });updateCatMultiBtnLabel();
 }
@@ -324,7 +327,9 @@ function visibleSelection(snap){
     const result=scopeCenter(block,mode);
     if(result.status==='incomplete')incomplete++;
     if(result.status!=='ok')continue;
-    const row={centro,...fromSubtotal(result.block.subtotal)};
+    const funding=centerFunding(centro,snap.date);
+    if(fundingFilter.value!=='all'&&fundingFilter.value!==funding.kind)continue;
+    const row={centro,funding,...fromSubtotal(result.block.subtotal)};
     if(passesBalance(row)&&executionMatches(row,executionStage.value,executionMin.value,executionMax.value))rows.push(row);
   }
   return {rows:rows.sort(compareBudgetRows),incomplete};
@@ -463,6 +468,28 @@ function ownerFor(center){
   const key=centerKey(center);
   return owners && Object.hasOwn(owners,key) ? owners[key] : defaultCenterOwner(center);
 }
+function centerFunding(name,date){
+  const match=String(name).match(/^(\d{1,2})\s+-\s+/);
+  const known=match&&Object.keys(MAPEAMENTO_CENTROS).some(key=>MAPEAMENTO_CENTROS[key].seq===Number(match[1])&&resolverNomeCentro(key).nome===name);
+  return fundingStatus(name,date,Boolean(known));
+}
+function fundingBadge(funding){
+  return '<span class="funding-chip funding-'+funding.kind+'">'+fundingLabels[funding.kind]+'</span>';
+}
+function categoryDisplay(name){
+  return /^(?:bloquead|sobrestad)/i.test((name||'').trim()) ? name+' (agrupamento antigo)' : name;
+}
+function renderFundingSummary(rows,selected){
+  if(!rows.length)return '';
+  const t=fundingTotals(rows);
+  let html='<h3>Restrição pelo superávit</h3><p class="source-note">Referência: <a href="'+fundingSource+'" target="_blank" rel="noopener">PAO 2026, Anexo 2</a>. O saldo do SISCONT não comprova liberação. A classificação usa a fonte prevista por centro, não a natureza da despesa.</p><div class="summary-metrics funding-summary">'+
+    metricCard('Saldo nos centros 100% superávit',t.fullBalance,selected.saldoOrc,'Saldo do retrato em centros integralmente vinculados ao superávit no PAO. Não substitui a confirmação da fonte e da liberação.','do saldo da seleção')+
+    metricCard('Saldo nos centros parciais',t.partialBalance,selected.saldoOrc,'Saldo total desses centros, somando fontes distintas. Não é todo sobrestado nem todo liberado.','do saldo da seleção')+
+    metricCard('Saldo sem vínculo no Anexo 2',t.unlistedBalance,selected.saldoOrc,'Sem superávit indicado no Anexo 2. Não certifica liberação nem identifica a fonte após transposições.','do saldo da seleção')+
+    metricCard('Saldo com fonte a confirmar',t.reviewBalance,selected.saldoOrc,'Inclui PDTI e centros cuja fonte não pôde ser determinada.','do saldo da seleção')+'</div>';
+  if(t.partialPlanned>0)html+='<p class="source-note">Nos centros parciais, o PAO prevê <strong>'+fmt(t.partialPlanned)+'</strong> de superávit para as iniciativas inteiras. Esse valor não é saldo atual e não é rateado entre contas ou filtros de despesa.</p>';
+  return html;
+}
 function renderCurrent(snap,{rows,incomplete}){
   const all=rowsFromSnapshot(snap);
   if(ownerFilter){
@@ -479,13 +506,14 @@ function renderCurrent(snap,{rows,incomplete}){
     metricCard('Orçado da seleção',incomplete&&!rows.length?null:selected.orcado,global.orcado,'Orçado da seleção dividido pelo orçado global da mesma data.','do global')+
     metricCard('Pago na seleção',incomplete&&!rows.length?null:selected.pagamento,selected.orcado,metricHelp.pagamento,'da seleção')+
     metricCard('Saldo na seleção',incomplete&&!rows.length?null:selected.saldoOrc,selected.orcado,metricHelp.saldoOrc,'da seleção')+'</div>';
+  if (/^2026-/.test(snap.date)) html+=renderFundingSummary(rows,selected);
   if (!rows.length){currentCard.innerHTML=html+'<p class="muted">Nenhum centro atende aos filtros.</p>';return;}
   html+='<div class="cc-geral"><h3>Visão geral da seleção</h3>'+rowMetrics(selected,global.orcado,'do global')+'</div><div class="cc-grid">'+
     rows.map((row,i)=>{
       const color=safeHexColor(catState.colors?.[catState.map[row.centro]],'');
       return '<article class="cc-card"'+(color?' style="background:'+color+';"':'')+'>'+
         '<h3 class="cc-name"><button type="button" class="center-detail-link" data-center-index="'+i+'">'+escHtml(row.centro)+'</button></h3>'+
-        '<p class="cc-cat">'+escHtml(catState.map[row.centro]||'Sem categoria')+' · Responsável: '+escHtml(ownerFor(row.centro)||'Não informado')+'</p>'+
+        '<p class="cc-cat">'+escHtml(categoryDisplay(catState.map[row.centro]||'Sem categoria'))+' · Responsável: '+escHtml(ownerFor(row.centro)||'Não informado')+'</p>'+fundingBadge(row.funding)+
         rowMetrics(row,global.orcado,'do global')+'</article>';
     }).join('')+'</div>';
   currentCard.innerHTML=html;
@@ -507,7 +535,7 @@ function renderCategorySummary(snap,rows){
   categorySummaryCard.innerHTML='<p class="source-note">Orçado: participação no global. Demais valores: percentual da dotação da categoria na seleção.</p>'+
     '<div class="table-scroll"><table><thead><tr><th>Categoria</th><th>Centros</th>'+
     Object.keys(metricLabels).map(k=>'<th>'+metricLabels[k]+' '+info(metricHelp[k])+'</th>').join('')+'</tr></thead><tbody>'+
-    totals.map(row=>'<tr><td>'+escHtml(row.key)+'</td><td>'+row.n+'</td>'+
+    totals.map(row=>'<tr><td>'+escHtml(categoryDisplay(row.key))+'</td><td>'+row.n+'</td>'+
       Object.keys(metricLabels).map(k=>'<td>'+withShare(row[k],k==='orcado'?global.orcado:row.orcado)+'</td>').join('')+'</tr>').join('')+'</tbody></table></div>';
 }
 
@@ -818,7 +846,7 @@ function openDetalheCentro(centro,date){
   const bloco=result.block;
   renderCenterOwner(centro);
   if(!bloco){detalheCentroCard.innerHTML='<p class="muted">Não há detalhamento por conta para essa data.</p>';return;}
-  renderDetalheCentro(bloco,totalBudget(rowsFromSnapshot(snap)).orcado,expenseScope.value);
+  renderDetalheCentro(bloco,totalBudget(rowsFromSnapshot(snap)).orcado,expenseScope.value,centerFunding(centro,date));
 }
 detalheVoltarBtn.addEventListener('click',()=>showView(viewAntesDoDetalhe));
 function fromSubtotal(v){
@@ -850,9 +878,11 @@ function renderCenterOwner(centro){
     finally{save.disabled=false;}
   });
 }
-function renderDetalheCentro(bloco,global,mode){
+function renderDetalheCentro(bloco,global,mode,funding){
   const subtotal=fromSubtotal(bloco.subtotal);
   let html=(mode==='all'?'':'<p class="source-note">Recorte: '+scopeLabels[mode]+' · as participações por conta usam a dotação do centro neste recorte.</p>')+rowMetrics(subtotal,global,'do global');
+  html+=fundingBadge(funding);
+  if(funding.kind==='partial'||funding.kind==='review')html+='<p class="source-note">O SISCONT não identifica aqui a parcela de cada conta financiada por superávit. Confirme a fonte antes de usar o saldo.</p>';
   html+='<h3 class="account-heading">Contas contábeis</h3><p class="source-note">O orçado de cada conta é comparado com o orçado do centro. As etapas e os saldos são comparados com o orçado da própria conta.</p>';
   for(const conta of Object.keys(bloco.contas||{}).sort((a,b)=>nomeExibicaoConta(a).localeCompare(nomeExibicaoConta(b),'pt-BR'))){
     html+='<article class="conta-row"><div class="conta-row-head"><strong class="conta-nome" title="'+escHtml(conta)+'">'+escHtml(nomeExibicaoConta(conta))+'</strong>'+
@@ -869,7 +899,7 @@ function renderDetalheCentro(bloco,global,mode){
       const next={...apelidosState,map:{...apelidosState.map}};
       if(novo.trim())next.map[conta]=novo.trim();else delete next.map[conta];
       const revision=authRevision;
-      try{await saveApelidosDoc(next);if(revision===authRevision){apelidosState=next;renderDetalheCentro(bloco,global,mode);}}
+      try{await saveApelidosDoc(next);if(revision===authRevision){apelidosState=next;renderDetalheCentro(bloco,global,mode,funding);}}
       catch{window.alert('Não foi possível salvar o apelido.');}
     });
   });
@@ -1019,7 +1049,7 @@ simForm.addEventListener('submit',event=>{
 window.addEventListener('budget-session-reset',()=>{
   transpositionUI.reset();
   lastCurrentSnap=null;snapshotsByDate={};availableDates=[];
-  simForm.reset();ownerFilter.value='';expenseScope.value='all';expenseScopeHelp.hidden=true;expenseScopeHelp.textContent='';
+  simForm.reset();ownerFilter.value='';expenseScope.value='all';fundingFilter.value='all';expenseScopeHelp.hidden=true;expenseScopeHelp.textContent='';
   currentCard.replaceChildren();categorySummaryCard.replaceChildren();detalheCentroCard.replaceChildren();
   document.getElementById('centerOwner').replaceChildren();
   refreshSimulationInputs();
