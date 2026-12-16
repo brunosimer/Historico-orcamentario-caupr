@@ -1,5 +1,5 @@
 import { fundingStatus, fundingLabels, fundingTotals, fundingSource } from './funding-status.js?v=1';
-import { mountTranspositionUI } from './transposition-ui.js?v=4';
+import { mountTranspositionUI } from './transposition-ui.js?v=5';
 import { scopeCenter, scopeLabels } from './expense-scope.js?v=1';
 import { readPdf } from './pdf-import.js';
 import { budgetPercent, executionMatches, simulateTransfer, simulateSupplement, defaultCenterOwner } from './archive-math.js?v=fechamento-2026-r3';

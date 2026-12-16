@@ -93,12 +93,6 @@ export function buildTranspositionDocument(doc,result){
     linesTable(doc.origins,'ORIGEM:',result.sum),linesTable(doc.destinations,'DESTINO:',result.sum));
   const paragraph=tidy(doc.justification)||'Transposição orçamentária para suplementar '+doc.destinations.map(r=>'a conta de '+r.account.name+' no centro de custo '+r.center.name).join('; ')+'.';
   const box=el('section',undefined,'tr-justification');box.append(el('h3','JUSTIFICATIVA:'),el('p',paragraph));sheet.append(box);
-  if(result.notices.length){
-    const caution=el('section',undefined,'tr-unverified');
-    caution.append(el('p','Emissão para instrução do processo. Antes de efetivar a transposição, confirme saldo suficiente na origem, após a anulação do empenho quando aplicável. Este documento não comprova liberação de saldo.'));
-    for(const notice of result.notices)caution.append(el('p',notice));
-    sheet.append(caution);
-  }
   sheet.append(el('p','Sem mais para o momento, nos colocamos à sua inteira disposição, reiterando nossos votos de elevada estima e consideração.','tr-close'),
     el('p','Atenciosamente,','tr-close'));
   const sig=el('div',undefined,'tr-signature');sig.append(el('div',tidy(doc.name).toLocaleUpperCase('pt-BR')),el('div',tidy(doc.role).toLocaleUpperCase('pt-BR')),el('div','SEDE CURITIBA'));sheet.append(sig);

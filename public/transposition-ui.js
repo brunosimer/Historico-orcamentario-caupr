@@ -1,4 +1,4 @@
-import {itemCode,resolveTranspositionCenter,validateTransposition,buildTranspositionDocument,upsertSigners,brl} from './transposition.js?v=3';
+import {itemCode,resolveTranspositionCenter,validateTransposition,buildTranspositionDocument,upsertSigners,brl} from './transposition.js?v=4';
 import {compareTransposition} from './transposition-history.js?v=1';
 const MANUAL='__tr_manual__';
 const $=id=>document.getElementById(id);
@@ -15,7 +15,7 @@ function options(select,list,empty){
 export function mountTranspositionUI({getSnapshots,getCurrent,getUser,canUse,centers,alias}){
   const panel=$('trPanel'), form=$('trForm'), preview=$('trPreview'), printBody=$('trPrintContent'), open=$('trOpen');
   const date=$('trDate'), name=$('trName'), role=$('trRole'), saved=$('trSaved'), signerStatus=$('trSignerStatus');
-  const balance=$('trTotals'), message=$('trMessage'), confirm=$('trConfirm'), confirmLabel=$('trConfirmLabel');
+  const balance=$('trTotals'), message=$('trMessage');
   const setters={origins:$('trOrigins'),destinations:$('trDestinations')};
   let model={origins:[],destinations:[]},snapshot=null, roster=[], currentDocument=null;
   const reference=$('trReference'), archive=$('trSavedDocuments'), archivePreview=$('trSavedPreview');
@@ -66,7 +66,7 @@ export function mountTranspositionUI({getSnapshots,getCurrent,getUser,canUse,cen
   }
   function invalidate(){
     currentDocument=null;preview.replaceChildren();printBody.replaceChildren();$('trPrint').disabled=true;$('trSaveDocument').disabled=true;message.textContent='';
-    confirmLabel.hidden=true;confirm.checked=false;displayTotals();
+    displayTotals();
   }
   function getAccount(r){
     if(r.raw===MANUAL){
@@ -143,22 +143,18 @@ export function mountTranspositionUI({getSnapshots,getCurrent,getUser,canUse,cen
     panel.hidden=false;open.textContent='Fechar formulário';open.setAttribute('aria-expanded','true');
     updateReference(getCurrent()?.date);date.focus();
   });
-  form.addEventListener('input',e=>{if(e.target!==confirm&&e.target.type!=='file')invalidate();});
+  form.addEventListener('input',e=>{if(e.target.type!=='file')invalidate();});
   form.addEventListener('submit',e=>{
     e.preventDefault();if(!canUse())return;
-    const wasConfirmed=confirm.checked;invalidate();
+    invalidate();
     const data={date:date.value,name:name.value,role:role.value,justification:$('trJustification').value,
       origins:model.origins.map(asRow),destinations:model.destinations.map(asRow)};
     try{
       const result=validateTransposition(data);
-      if(result.notices.length&&!wasConfirmed){
-        message.textContent=result.notices.join(' ')+' Marque a confirmação para gerar a minuta.';
-        confirmLabel.hidden=false;confirm.focus();return;
-      }
       const rendered=buildTranspositionDocument(data,result);
       preview.replaceChildren(rendered);currentDocument={data,result,reference:reference.value};
       $('trPrint').disabled=false;$('trSaveDocument').disabled=false;
-      message.textContent=result.notices.length?'Documento preparado com ressalva de saldo. Você já pode salvar em PDF.':'Documento conferido. Você já pode salvar em PDF.';
+      message.textContent=result.notices.length?'Documento gerado. '+result.notices.join(' ')+' Confirme o saldo no SISCONT antes de efetivar a transposição.':'Documento conferido. Você já pode salvar em PDF.';
       remember();
     }catch(e){message.textContent=e.message;}
   });
