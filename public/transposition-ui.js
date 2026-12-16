@@ -1,4 +1,4 @@
-import {itemCode,resolveTranspositionCenter,validateTransposition,buildTranspositionDocument,upsertSigners,brl} from './transposition.js?v=2';
+import {itemCode,resolveTranspositionCenter,validateTransposition,buildTranspositionDocument,upsertSigners,brl} from './transposition.js?v=3';
 import {compareTransposition} from './transposition-history.js?v=1';
 const MANUAL='__tr_manual__';
 const $=id=>document.getElementById(id);
@@ -158,7 +158,7 @@ export function mountTranspositionUI({getSnapshots,getCurrent,getUser,canUse,cen
       const rendered=buildTranspositionDocument(data,result);
       preview.replaceChildren(rendered);currentDocument={data,result,reference:reference.value};
       $('trPrint').disabled=false;$('trSaveDocument').disabled=false;
-      message.textContent=result.notices.length?'Minuta preparada, com ressalva de saldo não verificado.':'Documento conferido. Você já pode salvar em PDF.';
+      message.textContent=result.notices.length?'Documento preparado com ressalva de saldo. Você já pode salvar em PDF.':'Documento conferido. Você já pode salvar em PDF.';
       remember();
     }catch(e){message.textContent=e.message;}
   });

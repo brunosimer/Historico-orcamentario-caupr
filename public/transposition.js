@@ -51,7 +51,7 @@ export function validateTransposition(doc){
   for(const [key,g] of sourceGroups){
     if(targetKeys.has(key))throw Error('A mesma conta no mesmo centro aparece na origem e no destino. Revise as linhas.');
     if(g.balance===null)notices.add('Origem '+g.row.center.code+' / '+g.row.account.code+': saldo não verificado no retrato.');
-    else if(g.sum>g.balance)throw Error('A origem '+g.row.account.code+' ultrapassa o saldo desbloqueado do retrato ('+brl(g.balance)+').');
+    else if(g.sum>g.balance)notices.add('Origem '+g.row.center.code+' / '+g.row.account.code+': saldo desbloqueado insuficiente no retrato ('+brl(g.balance)+' para '+brl(g.sum)+' solicitados).');
   }
   return {sum,notices:[...notices]};
 }
@@ -93,7 +93,12 @@ export function buildTranspositionDocument(doc,result){
     linesTable(doc.origins,'ORIGEM:',result.sum),linesTable(doc.destinations,'DESTINO:',result.sum));
   const paragraph=tidy(doc.justification)||'Transposição orçamentária para suplementar '+doc.destinations.map(r=>'a conta de '+r.account.name+' no centro de custo '+r.center.name).join('; ')+'.';
   const box=el('section',undefined,'tr-justification');box.append(el('h3','JUSTIFICATIVA:'),el('p',paragraph));sheet.append(box);
-  if(result.notices.length)sheet.append(el('p','Minuta: saldo não verificado para uma ou mais contas de origem.', 'tr-unverified'));
+  if(result.notices.length){
+    const caution=el('section',undefined,'tr-unverified');
+    caution.append(el('p','Emissão para instrução do processo. Antes de efetivar a transposição, confirme saldo suficiente na origem, após a anulação do empenho quando aplicável. Este documento não comprova liberação de saldo.'));
+    for(const notice of result.notices)caution.append(el('p',notice));
+    sheet.append(caution);
+  }
   sheet.append(el('p','Sem mais para o momento, nos colocamos à sua inteira disposição, reiterando nossos votos de elevada estima e consideração.','tr-close'),
     el('p','Atenciosamente,','tr-close'));
   const sig=el('div',undefined,'tr-signature');sig.append(el('div',tidy(doc.name).toLocaleUpperCase('pt-BR')),el('div',tidy(doc.role).toLocaleUpperCase('pt-BR')),el('div','SEDE CURITIBA'));sheet.append(sig);

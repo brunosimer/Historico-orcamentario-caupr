@@ -13,13 +13,21 @@ test('Preserva todos os dígitos e rejeita aliases sem código',()=>{
   assert.deepEqual(resolveTranspositionCenter('50 - PROJETOS PATROCÍNIOS',{'4.01.04.02.01':{seq:50,nomeFinal:'Patrocínios'}}),origem.center);
   assert.equal(resolveTranspositionCenter('51 - PROJETOS PATROCÍNIOS',{}),null);
 });
-test('Permite várias linhas, valida saldo agregado e exige equivalência de centavos',()=>{
+test('Permite várias linhas, avisa sobre saldo agregado e exige equivalência de centavos',()=>{
   assert.equal(validateTransposition(doc).sum,5000000);
   const multi={...doc,destinations:[{...destino,amount:3500000},{...destino,account:account('6.2.2.1.1.01.01.01.001.009','Outra despesa'),amount:1500000}]};
   assert.equal(validateTransposition(multi).sum,5000000);
   assert.throws(()=>validateTransposition({...multi,destinations:[{...destino,amount:4999999}]}),/iguais/);
-  assert.throws(()=>validateTransposition({...doc,origins:[{...origem,amount:3000000},{...origem,amount:2000000,balance:45000}]}),/saldo desbloqueado/);
+  const grouped=validateTransposition({...doc,origins:[{...origem,amount:3000000},{...origem,amount:2000000,balance:45000}]});
+  assert.equal(grouped.notices.length,1);
+  assert.match(grouped.notices[0],/saldo desbloqueado insuficiente/);
   assert.throws(()=>validateTransposition({...doc,destinations:[{...origem}]}),/mesma conta/);
+});
+test('Saldo zerado permite solicitação com ressalva, sem alterar o valor',()=>{
+  const result=validateTransposition({...doc,origins:[{...origem,balance:0}]});
+  assert.equal(result.sum,5000000);
+  assert.match(result.notices[0],/saldo desbloqueado insuficiente.*0,00/);
+  assert.deepEqual(validateTransposition(doc).notices,[]);
 });
 test('Saldo sem leitura exige ressalva e uma data impossível é rejeitada',()=>{
   assert.equal(validateTransposition({...doc,origins:[{...origem,balance:undefined}]}).notices.length,1);
