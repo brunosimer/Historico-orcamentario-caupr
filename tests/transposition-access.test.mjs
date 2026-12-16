@@ -1,0 +1,46 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import vm from 'node:vm';
+const read=file=>fs.readFileSync(new URL('../public/'+file,import.meta.url),'utf8');
+const app=read('app.js'), html=read('index.html');
+test('Menu and navigation expose Transposições to viewers without opening admin pages',()=>{
+  assert.match(html,/<button class="nav-item" data-view="transposicoes"/);
+  assert.match(html,/<section id="view-transposicoes" class="view"/);
+  const views=['inicio','transposicoes','retratos','categorias'].map(view=>({id:'view-'+view,style:{display:view==='inicio'?'block':'none'}}));
+  let updates=0;
+  const ctx=vm.createContext({currentUser:{uid:'viewer'},currentRole:'viewer',document:{querySelectorAll:s=>s==='.view'?views:[],getElementById:()=>({})},transpositionUI:{update(){updates++;}}});
+  vm.runInContext(app.slice(app.indexOf('function showView('),app.indexOf("document.querySelectorAll('.nav-item[data-view]').forEach(btn=>btn.addEventListener")),ctx);
+  ctx.showView('transposicoes');
+  assert.equal(views[1].style.display,'block');
+  assert.equal(updates,1);
+  ctx.showView('retratos');ctx.showView('categorias');
+  assert.equal(views[1].style.display,'block');
+  ctx.currentUser=null;ctx.currentRole=null;
+  ctx.showView('transposicoes');
+  assert.equal(updates,1);
+  ctx.currentUser={uid:'master'};ctx.currentRole='master';
+  ctx.showView('retratos');
+  assert.equal(views[2].style.display,'block');
+});
+test('The document form opens for an authenticated viewer, not for a guest',()=>{
+  const objects=new Map();
+  const element=id=>{
+    if(!objects.has(id))objects.set(id,{hidden:true,value:'',style:{},events:{},replaceChildren(){},append(){},setAttribute(){},reset(){},focus(){},addEventListener(name,handler){this.events[name]=handler;}});
+    return objects.get(id);
+  };
+  const source=read('transposition-ui.js').replace(/^import .*\n/gm,'').replace('export function','function');
+  const sandbox=vm.createContext({document:{getElementById:element,createElement:()=>element(Symbol())},Option:function(){},upsertSigners:()=>[],brl:String,localStorage:{getItem:()=>null}});
+  vm.runInContext(source,sandbox);
+  let user={uid:'viewer'};
+  const snapshots={'2026-12-15':{date:'2026-12-15',centros:{}}};
+  const ui=sandbox.mountTranspositionUI({getSnapshots:()=>snapshots,getCurrent:()=>snapshots['2026-12-15'],getUser:()=>user,canUse:()=>!!user,centers:{},alias:String});
+  ui.update();
+  assert.equal(element('trOpen').hidden,false);
+  element('trOpen').events.click();
+  assert.equal(element('trPanel').hidden,false);
+  ui.reset();user=null;ui.update();
+  assert.equal(element('trOpen').hidden,true);
+  element('trOpen').events.click();
+  assert.equal(element('trPanel').hidden,true);
+});

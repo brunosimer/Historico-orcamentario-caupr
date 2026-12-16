@@ -1,5 +1,5 @@
 import { fundingStatus, fundingLabels, fundingTotals, fundingSource } from './funding-status.js?v=1';
-import { mountTranspositionUI } from './transposition-ui.js?v=2';
+import { mountTranspositionUI } from './transposition-ui.js?v=3';
 import { scopeCenter, scopeLabels } from './expense-scope.js?v=1';
 import { readPdf } from './pdf-import.js';
 import { budgetPercent, executionMatches, simulateTransfer, simulateSupplement, defaultCenterOwner } from './archive-math.js?v=fechamento-2026-r3';
@@ -115,7 +115,8 @@ function enterApp(){
 
 // ---------- navegação da barra lateral ----------
 function showView(view){
-  if (['categorias','retratos','transposicoes'].includes(view) && currentRole !== 'master') return;
+  if (['categorias','retratos'].includes(view) && currentRole !== 'master') return;
+  if (view === 'transposicoes' && (!currentUser?.uid || !currentRole)) return;
   document.querySelectorAll('.nav-item[data-view]').forEach(function(btn){
     var active = btn.dataset.view === (view === 'categorias' ? 'conta' : view);
     btn.classList.toggle('active',active);
@@ -989,7 +990,7 @@ const transpositionUI=mountTranspositionUI({
   getSnapshots:()=>snapshotsByDate,
   getCurrent:()=>lastCurrentSnap,
   getUser:()=>currentUser,
-  getRole:()=>currentRole,
+  canUse:()=>Boolean(currentUser?.uid && currentRole),
   centers:MAPEAMENTO_CENTROS,
   alias:nomeExibicaoConta
 });

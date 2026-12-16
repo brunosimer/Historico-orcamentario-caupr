@@ -12,7 +12,7 @@ function field(label,element){const box=control('label',{},label);box.append(ele
 function options(select,list,empty){
   select.replaceChildren(new Option(empty,''),...list.map(x=>new Option(x[1],x[0])));
 }
-export function mountTranspositionUI({getSnapshots,getCurrent,getUser,getRole,centers,alias}){
+export function mountTranspositionUI({getSnapshots,getCurrent,getUser,canUse,centers,alias}){
   const panel=$('trPanel'), form=$('trForm'), preview=$('trPreview'), printBody=$('trPrintContent'), open=$('trOpen');
   const date=$('trDate'), name=$('trName'), role=$('trRole'), saved=$('trSaved'), signerStatus=$('trSignerStatus');
   const balance=$('trTotals'), message=$('trMessage'), confirm=$('trConfirm'), confirmLabel=$('trConfirmLabel');
@@ -26,7 +26,7 @@ export function mountTranspositionUI({getSnapshots,getCurrent,getUser,getRole,ce
     options(saved,roster.map((p,i)=>[String(i),p.name+' — '+p.role]),'Escolher responsável salvo');
   }
   function persist(next){
-    if(getRole()!=='master'||!key())return false;
+    if(!canUse()||!key())return false;
     try{localStorage.setItem(key(),JSON.stringify(next));hydrate();return true;}
     catch{signerStatus.textContent='O navegador não permitiu salvar o cadastro.';return false;}
   }
@@ -44,7 +44,7 @@ export function mountTranspositionUI({getSnapshots,getCurrent,getUser,getRole,ce
   });
   $('trSignerImport').addEventListener('change',async e=>{
     const file=e.target.files?.[0];const current=key();
-    if(!file||getRole()!=='master')return;
+    if(!file||!canUse())return;
     try{
       if(file.size>160000)throw Error();
       const parsed=JSON.parse(await file.text());
@@ -136,7 +136,7 @@ export function mountTranspositionUI({getSnapshots,getCurrent,getUser,getRole,ce
   }
   reference.addEventListener('change',()=>updateReference(reference.value));
   open.addEventListener('click',()=>{
-    if(getRole()!=='master')return;
+    if(!canUse())return;
     if(!panel.hidden){panel.hidden=true;open.textContent='Novo documento';open.setAttribute('aria-expanded','false');invalidate();return;}
     model={origins:[blank()],destinations:[blank()]};
     form.reset();hydrate();signerStatus.textContent='';
@@ -145,7 +145,7 @@ export function mountTranspositionUI({getSnapshots,getCurrent,getUser,getRole,ce
   });
   form.addEventListener('input',e=>{if(e.target!==confirm&&e.target.type!=='file')invalidate();});
   form.addEventListener('submit',e=>{
-    e.preventDefault();if(getRole()!=='master')return;
+    e.preventDefault();if(!canUse())return;
     const wasConfirmed=confirm.checked;invalidate();
     const data={date:date.value,name:name.value,role:role.value,justification:$('trJustification').value,
       origins:model.origins.map(asRow),destinations:model.destinations.map(asRow)};
@@ -164,17 +164,17 @@ export function mountTranspositionUI({getSnapshots,getCurrent,getUser,getRole,ce
   });
   const archiveKey=()=>getUser()?.uid?'historico:transpositions:v1:'+getUser().uid:'';
   function readArchive(){
-    if(!archiveKey()||getRole()!=='master')return [];
+    if(!archiveKey()||!canUse())return [];
     try{const entries=JSON.parse(localStorage.getItem(archiveKey())||'[]');return Array.isArray(entries)?entries.filter(e=>e?.data?.date&&Array.isArray(e.data.origins)&&Array.isArray(e.data.destinations)&&e.result).slice(0,200):[];}
     catch{return [];}
   }
   function archivePut(records){
-    if(!archiveKey()||getRole()!=='master')return false;
+    if(!archiveKey()||!canUse())return false;
     try{localStorage.setItem(archiveKey(),JSON.stringify(records));return true;}
     catch{return false;}
   }
   function print(data,result){
-    if(getRole()!=='master')return;
+    if(!canUse())return;
     printBody.replaceChildren(buildTranspositionDocument(data,result));
     const original=document.title;
     document.title='Solicitação de transposição - '+data.date;
@@ -183,7 +183,7 @@ export function mountTranspositionUI({getSnapshots,getCurrent,getUser,getRole,ce
   }
   $('trPrint').addEventListener('click',()=>{if(currentDocument)print(currentDocument.data,currentDocument.result);});
   $('trSaveDocument').addEventListener('click',()=>{
-    if(!currentDocument||getRole()!=='master')return;
+    if(!currentDocument||!canUse())return;
     const records=readArchive();
     if(records.length>=200){message.textContent='O arquivo local chegou ao limite de 200 documentos. Salve a cópia em PDF.';return;}
     const item={...currentDocument,id:crypto.randomUUID(),savedAt:new Date().toISOString()};
@@ -225,7 +225,7 @@ export function mountTranspositionUI({getSnapshots,getCurrent,getUser,getRole,ce
   }
   function renderArchive(){
     archive.replaceChildren();
-    if(getRole()!=='master')return;
+    if(!canUse())return;
     const items=readArchive();
     if(archiveMessage)archive.append(control('p',{role:'status'},archiveMessage));
     if(!items.length){archive.append(control('p',{className:'muted'},'Nenhum documento salvo neste navegador.'));return;}
@@ -254,7 +254,7 @@ export function mountTranspositionUI({getSnapshots,getCurrent,getUser,getRole,ce
     preview.replaceChildren();printBody.replaceChildren();archive.replaceChildren();archivePreview.replaceChildren();roster=[];signerStatus.textContent='';archiveMessage='';
   }
   return {reset,update(){
-    open.hidden=getRole()!=='master'||!Object.keys(getSnapshots()||{}).length;
+    open.hidden=!canUse()||!Object.keys(getSnapshots()||{}).length;
     if($('view-transposicoes').style.display!=='none')renderArchive();
   }};
 }
