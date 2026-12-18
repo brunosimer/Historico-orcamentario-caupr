@@ -20,6 +20,20 @@ export function fundingStatus(name,date,knownCenter=false){
   if(seq===40) return {kind:'review',planned:null};
   return {kind:knownCenter?'unlisted':'unknown',planned:null};
 }
+// Vínculos da programação inicial, conciliados com a proposta por centro de custo.
+const regionalFurniture = {'6.2.2.1.1.02.01.03.001':6000};
+const plannedPartialAccounts = {
+  28:regionalFurniture,29:regionalFurniture,30:regionalFurniture,31:regionalFurniture,
+  33:{'6.2.2.1.1.02.01.03.010.001':50000,'6.2.2.1.1.02.01.03.010.003':20000}
+};
+export function plannedRestrictedAccount(center,account,funding){
+  if(funding?.kind!=='partial')return null;
+  const centerCode=String(center).split(/\s+-\s+/)[0].trim();
+  const seq=Object.hasOwn(rawToSeq,centerCode)?rawToSeq[centerCode]:/^\d{1,2}$/.test(centerCode)?Number(centerCode):0;
+  const code=String(account).trim().match(/^(\d+(?:\.\d+)+)(?=\s|[-–—]|$)/)?.[1];
+  const accounts=plannedPartialAccounts[seq];
+  return accounts && Object.hasOwn(accounts,code) ? accounts[code] : null;
+}
 export function fundingTotals(rows){
   const out={fullBalance:0,partialBalance:0,partialPlanned:0,unlistedBalance:0,reviewBalance:0};
   for(const row of rows){

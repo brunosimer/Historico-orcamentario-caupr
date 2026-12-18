@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { fundingStatus, fundingTotals } from '../public/funding-status.js';
+import { fundingStatus, fundingTotals, plannedRestrictedAccount } from '../public/funding-status.js';
 const date='2026-12-15', from=n=>fundingStatus(n,date,true);
 test('capital and dependence on superavit are different dimensions',()=>{
   assert.deepEqual(from('41 - Reforma da sede'),{kind:'full',planned:5750000});
@@ -21,4 +21,14 @@ test('only institutional planning sum is fixed and never subtracted from mixed s
     {saldoOrc:2.01,funding:from('34 - Financeiro')}
   ]);
   assert.deepEqual(out,{fullBalance:5750000,partialBalance:10.05,partialPlanned:70000,unlistedBalance:2.01,reviewBalance:9});
+});
+
+test('account badge is mapped by verified original center and account pair, not by capital alone',()=>{
+  const av='6.2.2.1.1.02.01.03.010.001 - Equipamentos';
+  assert.equal(plannedRestrictedAccount('33 - Comunicação',av,from('33 - Comunicação')),50000);
+  assert.equal(plannedRestrictedAccount('4.01.04.01.01','6.2.2.1.1.02.01.03.010.003-Estúdio',from('33 - Comunicação')),20000);
+  for(const seq of [28,29,30,31]) assert.equal(plannedRestrictedAccount(seq+' - Regional','6.2.2.1.1.02.01.03.001 - Móveis',from(seq+' - Regional')),6000);
+  assert.equal(plannedRestrictedAccount('26 - Administrativo Sede',av,from('26 - Administrativo Sede')),null);
+  assert.equal(plannedRestrictedAccount('33 - Comunicação','6.2.2.1.1.02.01.03.010.002 - Acessórios',from('33 - Comunicação')),null);
+  assert.equal(plannedRestrictedAccount('33 - Comunicação',av,fundingStatus('33 - Comunicação','2027-01-01',true)),null);
 });

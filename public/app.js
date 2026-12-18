@@ -1,4 +1,4 @@
-import { fundingStatus, fundingLabels, fundingTotals, fundingSource } from './funding-status.js?v=1';
+import { fundingStatus, fundingLabels, fundingTotals, fundingSource, plannedRestrictedAccount } from './funding-status.js?v=2';
 import { mountTranspositionUI } from './transposition-ui.js?v=5';
 import { scopeCenter, scopeLabels } from './expense-scope.js?v=1';
 import { readPdf } from './pdf-import.js';
@@ -846,7 +846,7 @@ function openDetalheCentro(centro,date){
   const bloco=result.block;
   renderCenterOwner(centro);
   if(!bloco){detalheCentroCard.innerHTML='<p class="muted">Não há detalhamento por conta para essa data.</p>';return;}
-  renderDetalheCentro(bloco,totalBudget(rowsFromSnapshot(snap)).orcado,expenseScope.value,centerFunding(centro,date));
+  renderDetalheCentro(bloco,totalBudget(rowsFromSnapshot(snap)).orcado,expenseScope.value,centerFunding(centro,date),centro);
 }
 detalheVoltarBtn.addEventListener('click',()=>showView(viewAntesDoDetalhe));
 function fromSubtotal(v){
@@ -878,16 +878,18 @@ function renderCenterOwner(centro){
     finally{save.disabled=false;}
   });
 }
-function renderDetalheCentro(bloco,global,mode,funding){
+function renderDetalheCentro(bloco,global,mode,funding,centro){
   const subtotal=fromSubtotal(bloco.subtotal);
   let html=(mode==='all'?'':'<p class="source-note">Recorte: '+scopeLabels[mode]+' · as participações por conta usam a dotação do centro neste recorte.</p>')+rowMetrics(subtotal,global,'do global');
   html+=fundingBadge(funding);
-  if(funding.kind==='partial')html+='<p class="source-note">O SISCONT não identifica aqui a parcela de cada conta financiada por superávit. Confirme a fonte antes de usar o saldo.</p>';
+  if(funding.kind==='partial')html+='<p class="source-note">O selo na conta indica o vínculo na programação inicial de 2026, não a fonte do saldo atual. Quando o PAO não permite separar as fontes por conta, o selo fica só no centro.</p>';
   html+='<h3 class="account-heading">Contas contábeis</h3><p class="source-note">O orçado de cada conta é comparado com o orçado do centro. As etapas e os saldos são comparados com o orçado da própria conta.</p>';
   for(const conta of Object.keys(bloco.contas||{}).sort((a,b)=>nomeExibicaoConta(a).localeCompare(nomeExibicaoConta(b),'pt-BR'))){
+    const planned=plannedRestrictedAccount(centro,conta,funding);
     html+='<article class="conta-row"><div class="conta-row-head"><strong class="conta-nome" title="'+escHtml(conta)+'">'+escHtml(nomeExibicaoConta(conta))+'</strong>'+
       (currentRole==='master'?'<button type="button" class="conta-edit-btn" data-conta="'+escHtml(encodeURIComponent(conta))+'">Editar apelido</button>':'')+
-      '</div>'+rowMetrics(fromSubtotal(bloco.contas[conta]),subtotal.orcado,'do centro')+'</article>';
+      '</div>'+(planned===null?'':'<span class="funding-chip funding-full" title="'+escHtml(fmt(planned)+' de superávit na programação inicial de 2026; não indica a fonte do saldo atual.')+'">Sobrestado (PAO 2026)</span>')+
+      rowMetrics(fromSubtotal(bloco.contas[conta]),subtotal.orcado,'do centro')+'</article>';
   }
   detalheCentroCard.innerHTML=html;
   if(currentRole==='master') detalheCentroCard.querySelectorAll('.conta-edit-btn').forEach(btn=>{
@@ -899,7 +901,7 @@ function renderDetalheCentro(bloco,global,mode,funding){
       const next={...apelidosState,map:{...apelidosState.map}};
       if(novo.trim())next.map[conta]=novo.trim();else delete next.map[conta];
       const revision=authRevision;
-      try{await saveApelidosDoc(next);if(revision===authRevision){apelidosState=next;renderDetalheCentro(bloco,global,mode,funding);}}
+      try{await saveApelidosDoc(next);if(revision===authRevision){apelidosState=next;renderDetalheCentro(bloco,global,mode,funding,centro);}}
       catch{window.alert('Não foi possível salvar o apelido.');}
     });
   });
