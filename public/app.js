@@ -1,6 +1,6 @@
 import { fundingStatus, fundingLabels, fundingTotals, fundingSource, plannedRestrictedAccount, manuallyConfirmedRestrictedAccount } from './funding-status.js?v=3';
 import { mountTranspositionUI } from './transposition-ui.js?v=5';
-import { scopeCenter, scopeLabels } from './expense-scope.js?v=1';
+import { scopeCenter, scopeLabels } from './expense-scope.js?v=2';
 import { readPdf } from './pdf-import.js';
 import { budgetPercent, executionMatches, simulateTransfer, simulateSupplement, defaultCenterOwner } from './archive-math.js?v=fechamento-2026-r3';
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
@@ -309,15 +309,65 @@ filterBusca.addEventListener('input',refreshFilteredViews);
 balanceOrder.addEventListener('change',refreshFilteredViews);balanceScope.addEventListener('change',refreshFilteredViews);
 document.getElementById('catMultiAll').addEventListener('click',function(){selectedCategories=categoryNames();renderCatMultiList();refreshFilteredViews();});
 document.getElementById('catMultiNone').addEventListener('click',function(){selectedCategories=[];renderCatMultiList();refreshFilteredViews();});
-function renderCatMultiList(){
-  var names=categoryNames();if(selectedCategories===null)selectedCategories=names.slice();catMultiList.replaceChildren();
-  names.forEach(function(c){var btn=document.createElement('button');btn.type='button';btn.className='category-toggle';var active=selectedCategories.includes(c);btn.setAttribute('aria-pressed',String(active));
-    var indicator=document.createElement('span');indicator.className='category-indicator';indicator.style.backgroundColor=safeHexColor(catState.colors && catState.colors[c], '#7c9873');
-    var label=document.createElement('span');label.textContent=categoryDisplay(c);var state=document.createElement('span');state.className='toggle-state';state.textContent=active?'Ligada':'Desligada';btn.append(indicator,label,state);
-    btn.addEventListener('click',function(){if(selectedCategories.includes(c))selectedCategories=selectedCategories.filter(function(x){return x!==c;});else selectedCategories.push(c);renderCatMultiList();refreshFilteredViews();});catMultiList.append(btn);
-  });updateCatMultiBtnLabel();
+const budgetFilterToggle=document.getElementById('toggleBudgetFilters');
+budgetFilterToggle?.addEventListener('click',function(){
+  const body=document.getElementById('budgetFilterBody');
+  body.hidden=!body.hidden;
+  document.getElementById('budgetWorkspace').classList.toggle('filters-collapsed',body.hidden);
+  budgetFilterToggle.setAttribute('aria-expanded',String(!body.hidden));
+  budgetFilterToggle.textContent=body.hidden?'› Filtros':'‹ Recolher';
+});
+const openCategoryGroups=new Set(['Áreas administrativas']);
+function categoryGroup(name){
+  const key=stripAccents(name.toLowerCase()).trim();
+  if(/^(comiss|plenaria)/.test(key))return 'Comissões e colegiados';
+  if(/^(fiscaliz|atendimento)/.test(key))return 'Fiscalização e atendimento';
+  if(/^(admin|financeir|comunic|jurid|gabinete|gerencia|presidencia)/.test(key))return 'Áreas administrativas';
+  return 'Projetos e outras categorias';
 }
-function updateCatMultiBtnLabel(){document.getElementById('categorySelectionStatus').textContent=(selectedCategories || categoryNames()).length+' de '+categoryNames().length+' categorias ligadas';}
+function renderCatMultiList(){
+  const names=categoryNames();
+  if(selectedCategories===null)selectedCategories=names.slice();
+  catMultiList.replaceChildren();
+  const groups=new Map(['Áreas administrativas','Comissões e colegiados','Fiscalização e atendimento','Projetos e outras categorias'].map(name=>[name,[]]));
+  names.forEach(c=>groups.get(categoryGroup(c)).push(c));
+  const refreshes=[];
+  function updateTree(){refreshes.forEach(fn=>fn());updateCatMultiBtnLabel();refreshFilteredViews();}
+  for(const [group,children] of groups){
+    if(!children.length)continue;
+    const section=document.createElement('details');
+    section.className='budget-group';section.open=openCategoryGroups.has(group);
+    section.addEventListener('toggle',()=>{if(section.open)openCategoryGroups.add(group);else openCategoryGroups.delete(group);});
+    const title=document.createElement('summary'), name=document.createElement('span'), count=document.createElement('small');
+    name.textContent=group;title.append(name,count);section.append(title);
+    function checkbox(label,parent){
+      const row=document.createElement('label'),input=document.createElement('input'),text=document.createElement('span');
+      row.className='budget-check'+(parent?' budget-check-group':'');input.type='checkbox';text.textContent=label;
+      row.append(input,text);section.append(row);return input;
+    }
+    const pickAll=checkbox('Marcar grupo',true);
+    const picks=children.map(c=>[c,checkbox(categoryDisplay(c),false)]);
+    for(const [c,input] of picks)input.addEventListener('change',()=>{
+      selectedCategories=selectedCategories.filter(x=>x!==c);
+      if(input.checked)selectedCategories.push(c);
+      updateTree();
+    });
+    pickAll.addEventListener('change',()=>{
+      selectedCategories=selectedCategories.filter(c=>!children.includes(c));
+      if(pickAll.checked)selectedCategories.push(...children);
+      updateTree();
+    });
+    const refresh=()=>{
+      const n=children.filter(c=>selectedCategories.includes(c)).length;
+      count.textContent=n+'/'+children.length;
+      pickAll.checked=n===children.length;pickAll.indeterminate=n>0&&n<children.length;
+      picks.forEach(([c,input])=>{input.checked=selectedCategories.includes(c);});
+    };
+    refresh();refreshes.push(refresh);catMultiList.append(section);
+  }
+  updateCatMultiBtnLabel();
+}
+function updateCatMultiBtnLabel(){document.getElementById('categorySelectionStatus').textContent=(selectedCategories || categoryNames()).length+' de '+categoryNames().length+' categorias selecionadas';}
 function passesBalance(r){return balanceScope.value==='all'||(balanceScope.value==='positive'&&r.saldoOrc>0.005)||(balanceScope.value==='negative'&&r.saldoOrc< -0.005)||(balanceScope.value==='zero'&&Math.abs(r.saldoOrc)<=0.005);}
 function compareBudgetRows(a,b){return (balanceOrder.value==='name'?0:(balanceOrder.value==='asc'?a.saldoOrc-b.saldoOrc:b.saldoOrc-a.saldoOrc)) || a.centro.localeCompare(b.centro,'pt-BR');}
 function visibleSelection(snap){
@@ -352,6 +402,7 @@ function refreshFilteredViews(){
   expenseScopeHelp.hidden=mode==='all';
   expenseScopeHelp.textContent=mode==='all'?'':mode==='no-payroll'
     ?'Exclui salários, encargos, benefícios, rescisões, estágio e menor aprendiz. Diárias de funcionários continuam na seleção.'
+    :mode==='payroll'?'Mostra apenas salários, encargos, benefícios, rescisões, estágio e menor aprendiz. Abra um centro na tabela para ver as contas.'
     :'O Pack Viagem reúne diárias, passagens, locomoção e auxílio embarque/desembarque. O orçado global não muda.';
   const invalid=executionMin.validity.badInput || executionMax.validity.badInput ||
     (executionMin.value !== '' && executionMax.value !== '' && Number(executionMin.value)>Number(executionMax.value));
@@ -506,16 +557,17 @@ function renderCurrent(snap,{rows,incomplete}){
     metricCard('Orçado da seleção',incomplete&&!rows.length?null:selected.orcado,global.orcado,'Orçado da seleção dividido pelo orçado global da mesma data.','do global')+
     metricCard('Pago na seleção',incomplete&&!rows.length?null:selected.pagamento,selected.orcado,metricHelp.pagamento,'da seleção')+
     metricCard('Saldo na seleção',incomplete&&!rows.length?null:selected.saldoOrc,selected.orcado,metricHelp.saldoOrc,'da seleção')+'</div>';
-  if (/^2026-/.test(snap.date)) html+=renderFundingSummary(rows,selected);
+  const restriction=/^2026-/.test(snap.date)?renderFundingSummary(rows,selected):'';
   if (!rows.length){currentCard.innerHTML=html+'<p class="muted">Nenhum centro atende aos filtros.</p>';return;}
-  html+='<div class="cc-geral"><h3>Visão geral da seleção</h3>'+rowMetrics(selected,global.orcado,'do global')+'</div><div class="cc-grid">'+
-    rows.map((row,i)=>{
-      const color=safeHexColor(catState.colors?.[catState.map[row.centro]],'');
-      return '<article class="cc-card"'+(color?' style="background:'+color+';"':'')+'>'+
-        '<h3 class="cc-name"><button type="button" class="center-detail-link" data-center-index="'+i+'">'+escHtml(row.centro)+'</button></h3>'+
-        '<p class="cc-cat">'+escHtml(categoryDisplay(catState.map[row.centro]||'Sem categoria'))+' · Responsável: '+escHtml(ownerFor(row.centro)||'Não informado')+'</p>'+fundingBadge(row.funding)+
-        rowMetrics(row,global.orcado,'do global')+'</article>';
-    }).join('')+'</div>';
+  html+='<div class="budget-overview"><section class="budget-overview-box"><h3>Execução orçamentária</h3>'+rowMetrics(selected,global.orcado,'do global')+'</section>'+
+    (restriction?'<section class="budget-overview-box">'+restriction+'</section>':'')+'</div>';
+  html+='<h3 class="budget-table-heading">Centros de custo</h3><div class="table-scroll"><table class="budget-center-table">'+
+    '<thead><tr><th scope="col">Centro</th><th scope="col">Orçado</th><th scope="col">Saldo</th><th scope="col">Pago / orçado</th><th scope="col">Sobrestamento</th></tr></thead><tbody>'+
+    rows.map((row,i)=>'<tr><th scope="row"><button type="button" class="center-detail-link" data-center-index="'+i+'">'+escHtml(row.centro)+'</button>'+
+      '<small>'+escHtml(categoryDisplay(catState.map[row.centro]||'Sem categoria'))+' · '+escHtml(ownerFor(row.centro)||'Responsável não informado')+'</small></th>'+
+      '<td>'+fmt(row.orcado)+'</td><td>'+fmt(row.saldoOrc)+'</td><td>'+
+      (row.orcado>0?(100*row.pagamento/row.orcado).toLocaleString('pt-BR',{minimumFractionDigits:1,maximumFractionDigits:2})+'%':'—')+
+      '</td><td>'+(fundingBadge(row.funding)||'—')+'</td></tr>').join('')+'</tbody></table></div>';
   currentCard.innerHTML=html;
   currentCard.querySelectorAll('[data-center-index]').forEach(btn=>btn.addEventListener('click',()=>openDetalheCentro(rows[Number(btn.dataset.centerIndex)].centro,snap.date)));
 }
@@ -813,6 +865,7 @@ function selectReference(date){
   dateSlider.value=idx;dateSliderLabel.textContent=fmtDate(date);
   dateSlider.setAttribute('aria-label','Data de referência');dateSlider.setAttribute('aria-valuetext',fmtDate(date));
   referenceHeading.textContent=fmtDate(date);referenceMonth.value=date.slice(0,7);
+  document.getElementById('budgetReferenceSummary').textContent=referenceHeading.textContent;
   referenceDate.replaceChildren();
   availableDates.filter(function(d){return d.slice(0,7)===date.slice(0,7);}).forEach(function(d){var o=new Option(fmtDate(d),d);referenceDate.add(o);});referenceDate.value=date;
   lastCurrentSnap=snapshotsByDate[date];refreshFilteredViews();refreshSimulationInputs();

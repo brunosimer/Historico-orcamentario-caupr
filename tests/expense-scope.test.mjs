@@ -34,3 +34,11 @@ test('Sem conta, ausência de detalhe e conta com zero real são estados distint
   assert.equal(scopeCenter({contas:{[salary]:val(0,0,0,0)},subtotal:val(0,0,0,0)},'travel').status,'empty');
   assert.deepEqual(scopeCenter({contas:{[tickets]:val(0,0,0,0)},subtotal:val(0,0,0,0)},'travel').block.subtotal,val(0,0,0,0));
 });
+
+test('Só folha is the inverse of Sem folha and exposes only personnel accounts',()=>{
+  const result=scopeCenter(block,'payroll');
+  assert.equal(result.status,'ok');
+  assert.deepEqual(Object.keys(result.block.contas),[salary,benefits]);
+  assert.deepEqual(result.block.subtotal,val(70,780,570,460));
+  assert.equal(scopeCenter({contas:{[daily]:val(0,0,0,0)},subtotal:val(0,0,0,0)},'payroll').status,'empty');
+});

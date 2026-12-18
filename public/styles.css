@@ -211,3 +211,59 @@ label { display:block; font-size:11px; color:#928D80; margin-bottom:5px; text-tr
 .funding-review,.funding-unknown {color:#484167;background:#f0edf9;border-color:#b4a6ce;}
 .funding-unlisted {color:#244e5b;background:#e8f4f6;border-color:#a6c2c9;}
 .funding-summary{margin-bottom:12px;}
+
+
+/* Painel 2026: árvore e filtros ao lado do recorte. */
+.budget-workspace {display:grid;grid-template-columns:minmax(228px,270px) minmax(0,1fr);gap:18px;align-items:start;}
+.budget-workspace.filters-collapsed {grid-template-columns:112px minmax(0,1fr);}
+.budget-filters {background:#fff;border:1px solid #dce4db;padding:15px;border-radius:12px;min-width:0;}
+.budget-filter-head {display:flex;gap:8px;align-items:center;justify-content:space-between;}
+.budget-filter-head h3 {font-size:15px;}
+.budget-action {border:0;background:transparent;color:#14624e;cursor:pointer;padding:5px 2px;font:600 12px Inter,sans-serif;text-align:left;}
+.budget-action:hover {text-decoration:underline;}
+.filters-collapsed .budget-filter-head h3,.budget-filters [hidden] {display:none;}
+.budget-search {display:grid;gap:6px;margin:11px 0 14px;font-size:12px;font-weight:600;}
+.budget-search input {width:100%;min-height:34px;padding:7px 9px;border:1px solid #dce4db;border-radius:7px;font:inherit;background:#f7faf6;color:#203a31;}
+.budget-category-heading h4 {margin:0;color:#203a31;font-size:13px;}
+.budget-category-heading span,.budget-category-list small {font-size:11px;color:#4f655a;}
+.budget-category-actions {display:flex;gap:10px;flex-wrap:wrap;margin:4px 0;}
+.budget-category-list {max-height:300px;overflow:auto;scrollbar-gutter:stable;}
+.budget-group {border-bottom:1px solid #e0e9e1;}
+.budget-group summary,.budget-advanced summary,.budget-reference summary {cursor:pointer;color:#204d3e;font-size:12px;font-weight:600;padding:8px 0;}
+.budget-group summary span {margin-left:4px;}
+.budget-group summary small {float:right;margin-right:5px;}
+.budget-check {display:flex;gap:6px;align-items:center;padding:6px 3px 6px 17px;font-size:12px;cursor:pointer;overflow-wrap:anywhere;}
+.budget-check:hover {background:#eef6ef;}
+.budget-check input {margin:0;accent-color:#14624e;}
+.budget-check-group {font-size:11px;color:#356353;}
+.budget-filters .filter-fields {display:grid;grid-template-columns:minmax(0,1fr);gap:10px;}
+.budget-primary-filters {margin-top:14px;}
+.budget-advanced {margin-top:12px;border-top:1px solid #e0e9e1;}
+.budget-advanced .filter-fields {margin:3px 0;}
+.budget-filters input[type=number] {width:100%;min-height:34px;border:1px solid #dce4db;border-radius:6px;padding:6px;}
+.budget-filters #executionNote:empty {display:none;}
+.budget-main {min-width:0;}
+.budget-main > h2 {color:#17332a;}
+.budget-reference {background:#fff;border:1px solid #dce4db;border-radius:9px;margin-bottom:12px;padding:0 12px;}
+.budget-reference #dateSliderCard {box-shadow:none;border:0;margin:0;padding:8px 0 12px;}
+.budget-overview {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(255px,100%),1fr));gap:12px;margin:12px 0;}
+.budget-overview-box {min-width:0;background:#f5f8f3;border:1px solid #dce4db;border-radius:10px;padding:12px;}
+.budget-overview-box h3,.budget-table-heading {color:#17332a;}
+.budget-overview-box .funding-summary {grid-template-columns:minmax(0,1fr);}
+.budget-table-heading {padding:8px 0;}
+.budget-center-table {width:100%;min-width:610px;border-collapse:collapse;font-size:12px;font-variant-numeric:tabular-nums;}
+.budget-center-table :is(th,td) {text-align:left;padding:10px 9px;border-bottom:1px solid #dce4db;}
+.budget-center-table thead {background:#f3f7f1;color:#364f43;}
+.budget-center-table tbody th {width:35%;font-weight:500;}
+.budget-center-table td {white-space:nowrap;}
+.budget-center-table small {display:block;color:#536a5e;margin-top:4px;}
+.budget-center-table .center-detail-link {text-align:left;color:#175641;font-size:12px;}
+.budget-center-table .funding-chip {white-space:normal;margin:0;vertical-align:middle;}
+@media(max-width:1050px) {
+  .budget-workspace {grid-template-columns:minmax(200px,230px) minmax(0,1fr);gap:12px;}
+}
+@media(max-width:850px) {
+  .budget-workspace,.budget-workspace.filters-collapsed {grid-template-columns:minmax(0,1fr);}
+  .budget-category-list {max-height:215px;}
+  .budget-filters .filter-fields {grid-template-columns:repeat(auto-fit,minmax(min(160px,100%),1fr));}
+}

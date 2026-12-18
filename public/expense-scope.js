@@ -1,6 +1,6 @@
 // Grupos e contas analíticas do plano de contas do SISCONT usado nos retratos de 2026.
 export const scopeLabels=Object.freeze({
-  all:'Todas as despesas', 'no-payroll':'Sem folha', travel:'Pack Viagem',
+  all:'Todas as despesas', payroll:'Só folha', 'no-payroll':'Sem folha', travel:'Pack Viagem',
   perDiem:'Diárias', tickets:'Passagens', mobility:'Locomoção', boarding:'Auxílio embarque/desembarque',
 });
 const travelKinds=new Set(['perDiem','tickets','mobility','boarding']);
