@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { fundingStatus, fundingTotals, plannedRestrictedAccount } from '../public/funding-status.js';
+import { fundingStatus, fundingTotals, plannedRestrictedAccount, manuallyConfirmedRestrictedAccount } from '../public/funding-status.js';
 const date='2026-12-15', from=n=>fundingStatus(n,date,true);
 test('capital and dependence on superavit are different dimensions',()=>{
   assert.deepEqual(from('41 - Reforma da sede'),{kind:'full',planned:5750000});
@@ -31,4 +31,10 @@ test('account badge is mapped by verified original center and account pair, not 
   assert.equal(plannedRestrictedAccount('26 - Administrativo Sede',av,from('26 - Administrativo Sede')),null);
   assert.equal(plannedRestrictedAccount('33 - Comunicação','6.2.2.1.1.02.01.03.010.002 - Acessórios',from('33 - Comunicação')),null);
   assert.equal(plannedRestrictedAccount('33 - Comunicação',av,fundingStatus('33 - Comunicação','2027-01-01',true)),null);
+});
+
+test('Sede includes only the three manually confirmed accounts',()=>{
+ const sede='26 - Administrativo Sede', f=from(sede);
+ for(const [suffix,val] of [['01.03.001',120000],['01.03.002',30000],['01.03.010.001',20000],['01.05.002',null]]) assert.equal(manuallyConfirmedRestrictedAccount(sede,'6.2.2.1.1.02.'+suffix+' - Conta',f),val);
+ assert.equal(manuallyConfirmedRestrictedAccount(sede,'6.2.2.1.1.02.01.03.001',{kind:'unknown'}),null);
 });

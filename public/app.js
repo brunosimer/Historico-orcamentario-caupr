@@ -1,4 +1,4 @@
-import { fundingStatus, fundingLabels, fundingTotals, fundingSource, plannedRestrictedAccount } from './funding-status.js?v=2';
+import { fundingStatus, fundingLabels, fundingTotals, fundingSource, plannedRestrictedAccount, manuallyConfirmedRestrictedAccount } from './funding-status.js?v=3';
 import { mountTranspositionUI } from './transposition-ui.js?v=5';
 import { scopeCenter, scopeLabels } from './expense-scope.js?v=1';
 import { readPdf } from './pdf-import.js';
@@ -882,13 +882,14 @@ function renderDetalheCentro(bloco,global,mode,funding,centro){
   const subtotal=fromSubtotal(bloco.subtotal);
   let html=(mode==='all'?'':'<p class="source-note">Recorte: '+scopeLabels[mode]+' · as participações por conta usam a dotação do centro neste recorte.</p>')+rowMetrics(subtotal,global,'do global');
   html+=fundingBadge(funding);
-  if(funding.kind==='partial')html+='<p class="source-note">O selo na conta indica o vínculo na programação inicial de 2026, não a fonte do saldo atual. Quando o PAO não permite separar as fontes por conta, o selo fica só no centro.</p>';
+  if(funding.kind==='partial')html+='<p class="source-note">O selo na conta identifica o vínculo pelo PAO 2026 ou por conferência manual, conforme indicado. Não comprova a fonte do saldo atual.</p>';
   html+='<h3 class="account-heading">Contas contábeis</h3><p class="source-note">O orçado de cada conta é comparado com o orçado do centro. As etapas e os saldos são comparados com o orçado da própria conta.</p>';
   for(const conta of Object.keys(bloco.contas||{}).sort((a,b)=>nomeExibicaoConta(a).localeCompare(nomeExibicaoConta(b),'pt-BR'))){
     const planned=plannedRestrictedAccount(centro,conta,funding);
+    const confirmed=manuallyConfirmedRestrictedAccount(centro,conta,funding);
     html+='<article class="conta-row"><div class="conta-row-head"><strong class="conta-nome" title="'+escHtml(conta)+'">'+escHtml(nomeExibicaoConta(conta))+'</strong>'+
       (currentRole==='master'?'<button type="button" class="conta-edit-btn" data-conta="'+escHtml(encodeURIComponent(conta))+'">Editar apelido</button>':'')+
-      '</div>'+(planned===null?'':'<span class="funding-chip funding-full" title="'+escHtml(fmt(planned)+' de superávit na programação inicial de 2026; não indica a fonte do saldo atual.')+'">Sobrestado (PAO 2026)</span>')+
+      '</div>'+(confirmed!==null?'<span class="funding-chip funding-full" title="'+escHtml(fmt(confirmed)+' identificados em conferência manual; não indica a fonte do saldo atual.')+'">Sobrestado (conferência manual)</span>':planned===null?'':'<span class="funding-chip funding-full" title="'+escHtml(fmt(planned)+' de superávit na programação inicial de 2026; não indica a fonte do saldo atual.')+'">Sobrestado (PAO 2026)</span>')+
       rowMetrics(fromSubtotal(bloco.contas[conta]),subtotal.orcado,'do centro')+'</article>';
   }
   detalheCentroCard.innerHTML=html;

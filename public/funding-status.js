@@ -26,12 +26,19 @@ const plannedPartialAccounts = {
   28:regionalFurniture,29:regionalFurniture,30:regionalFurniture,31:regionalFurniture,
   33:{'6.2.2.1.1.02.01.03.010.001':50000,'6.2.2.1.1.02.01.03.010.003':20000}
 };
+const manuallyConfirmedAccounts = {26:{'6.2.2.1.1.02.01.03.001':120000,'6.2.2.1.1.02.01.03.002':30000,'6.2.2.1.1.02.01.03.010.001':20000}};
 export function plannedRestrictedAccount(center,account,funding){
+  return restrictedAccountFrom(plannedPartialAccounts,center,account,funding);
+}
+export function manuallyConfirmedRestrictedAccount(center,account,funding){
+  return restrictedAccountFrom(manuallyConfirmedAccounts,center,account,funding);
+}
+function restrictedAccountFrom(mapping,center,account,funding){
   if(funding?.kind!=='partial')return null;
   const centerCode=String(center).split(/\s+-\s+/)[0].trim();
   const seq=Object.hasOwn(rawToSeq,centerCode)?rawToSeq[centerCode]:/^\d{1,2}$/.test(centerCode)?Number(centerCode):0;
   const code=String(account).trim().match(/^(\d+(?:\.\d+)+)(?=\s|[-–—]|$)/)?.[1];
-  const accounts=plannedPartialAccounts[seq];
+  const accounts=mapping[seq];
   return accounts && Object.hasOwn(accounts,code) ? accounts[code] : null;
 }
 export function fundingTotals(rows){

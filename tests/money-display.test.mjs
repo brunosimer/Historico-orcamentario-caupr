@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import vm from 'node:vm';
 import { budgetPercent, defaultCenterOwner } from '../public/archive-math.js';
 
-import { fundingTotals, fundingLabels, fundingSource, plannedRestrictedAccount } from '../public/funding-status.js';
+import { fundingTotals, fundingLabels, fundingSource, plannedRestrictedAccount, manuallyConfirmedRestrictedAccount } from '../public/funding-status.js';
 
 const source=fs.readFileSync(new URL('../public/app.js',import.meta.url),'utf8').replace(/\r\n/g,'\n');
 function section(start,end){const from=source.indexOf(start);assert.ok(from>=0,start);const to=end?source.indexOf(end,from):source.length;assert.ok(to>from,end);return source.slice(from,to);}
@@ -28,7 +28,7 @@ function renderer(){
  const detail={innerHTML:'',querySelectorAll:()=>[]};
  const ctx=vm.createContext({document:{getElementById:id=>nodes[id]},
   rowsFromSnapshot:s=>s.rows,visibleRows:s=>s.rows,selectedCategories:['Categoria'],categoryNames:()=>['Categoria'],filterBusca:{value:''},balanceOrder:{value:'name'},catState:{map:{Centro:'Categoria'},colors:{}},
-  fundingTotals,fundingLabels,fundingSource,plannedRestrictedAccount,ownerFilter:null,expenseScope:{value:'all'},budgetPercent,defaultCenterOwner,escHtml:String,safeHexColor:(value,fallback)=>fallback,currentRole:'viewer',nomeExibicaoConta:String,detalheCentroCard:detail,
+  fundingTotals,fundingLabels,fundingSource,plannedRestrictedAccount,manuallyConfirmedRestrictedAccount,ownerFilter:null,expenseScope:{value:'all'},budgetPercent,defaultCenterOwner,escHtml:String,safeHexColor:(value,fallback)=>fallback,currentRole:'viewer',nomeExibicaoConta:String,detalheCentroCard:detail,
   lastCurrentSnap:current,availableDates:[previous.date,current.date],snapshotsByDate:{[previous.date]:previous,[current.date]:current},passesFilter:()=>true
  });
  vm.runInContext(utilities,ctx);
@@ -48,7 +48,7 @@ test('Cards, category summary, and account detail display currencies once',()=>{
  assert.ok(nodes.categorySummaryCard.innerHTML.includes('R$ 4.765,44'));
  assert.ok(nodes.currentCard.innerHTML.includes('19,99%'));
  assert.match(nodes.currentCard.innerHTML,/Parcialmente sobrestado/);
- assert.match(detail.innerHTML,/não a fonte do saldo atual/);
+ assert.match(detail.innerHTML,/Não comprova a fonte do saldo atual/);
  assert.ok(detail.innerHTML.includes('100,0% do centro'));
 });
 
@@ -66,4 +66,6 @@ test('Account detail shows original PAO badge only on the mapped account lines',
  assert.match(detail.innerHTML,/R\$ 50\.000,00 de superávit na programação inicial/);
  ctx.renderDetalheCentro(bloco,50000,'all',{kind:'partial',planned:220000},'26 - Administrativo Sede');
  assert.doesNotMatch(detail.innerHTML,/Sobrestado \(PAO 2026\)/);
+ assert.match(detail.innerHTML,/Sobrestado \(conferência manual\)/);
+ assert.match(detail.innerHTML,/20\.000,00 identificados/);
 });
