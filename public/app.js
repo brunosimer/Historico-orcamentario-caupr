@@ -475,6 +475,7 @@ function centerFunding(name,date){
   return fundingStatus(name,date,Boolean(known));
 }
 function fundingBadge(funding){
+  if(funding.kind!=='full'&&funding.kind!=='partial')return '';
   return '<span class="funding-chip funding-'+funding.kind+'">'+fundingLabels[funding.kind]+'</span>';
 }
 function categoryDisplay(name){
@@ -485,9 +486,7 @@ function renderFundingSummary(rows,selected){
   const t=fundingTotals(rows);
   let html='<h3>Restrição pelo superávit</h3><p class="source-note">Referência: <a href="'+fundingSource+'" target="_blank" rel="noopener">PAO 2026, Anexo 2</a>. O saldo do SISCONT não comprova liberação. A classificação usa a fonte prevista por centro, não a natureza da despesa.</p><div class="summary-metrics funding-summary">'+
     metricCard('Saldo nos centros 100% superávit',t.fullBalance,selected.saldoOrc,'Saldo do retrato em centros integralmente vinculados ao superávit no PAO. Não substitui a confirmação da fonte e da liberação.','do saldo da seleção')+
-    metricCard('Saldo nos centros parciais',t.partialBalance,selected.saldoOrc,'Saldo total desses centros, somando fontes distintas. Não é todo sobrestado nem todo liberado.','do saldo da seleção')+
-    metricCard('Saldo sem vínculo no Anexo 2',t.unlistedBalance,selected.saldoOrc,'Sem superávit indicado no Anexo 2. Não certifica liberação nem identifica a fonte após transposições.','do saldo da seleção')+
-    metricCard('Saldo com fonte a confirmar',t.reviewBalance,selected.saldoOrc,'Inclui PDTI e centros cuja fonte não pôde ser determinada.','do saldo da seleção')+'</div>';
+    metricCard('Saldo nos centros parciais',t.partialBalance,selected.saldoOrc,'Saldo total desses centros, somando fontes distintas. Não é todo sobrestado nem todo liberado.','do saldo da seleção')+'</div>';
   if(t.partialPlanned>0)html+='<p class="source-note">Nos centros parciais, o PAO prevê <strong>'+fmt(t.partialPlanned)+'</strong> de superávit para as iniciativas inteiras. Esse valor não é saldo atual e não é rateado entre contas ou filtros de despesa.</p>';
   return html;
 }
@@ -883,7 +882,7 @@ function renderDetalheCentro(bloco,global,mode,funding){
   const subtotal=fromSubtotal(bloco.subtotal);
   let html=(mode==='all'?'':'<p class="source-note">Recorte: '+scopeLabels[mode]+' · as participações por conta usam a dotação do centro neste recorte.</p>')+rowMetrics(subtotal,global,'do global');
   html+=fundingBadge(funding);
-  if(funding.kind==='partial'||funding.kind==='review')html+='<p class="source-note">O SISCONT não identifica aqui a parcela de cada conta financiada por superávit. Confirme a fonte antes de usar o saldo.</p>';
+  if(funding.kind==='partial')html+='<p class="source-note">O SISCONT não identifica aqui a parcela de cada conta financiada por superávit. Confirme a fonte antes de usar o saldo.</p>';
   html+='<h3 class="account-heading">Contas contábeis</h3><p class="source-note">O orçado de cada conta é comparado com o orçado do centro. As etapas e os saldos são comparados com o orçado da própria conta.</p>';
   for(const conta of Object.keys(bloco.contas||{}).sort((a,b)=>nomeExibicaoConta(a).localeCompare(nomeExibicaoConta(b),'pt-BR'))){
     html+='<article class="conta-row"><div class="conta-row-head"><strong class="conta-nome" title="'+escHtml(conta)+'">'+escHtml(nomeExibicaoConta(conta))+'</strong>'+
